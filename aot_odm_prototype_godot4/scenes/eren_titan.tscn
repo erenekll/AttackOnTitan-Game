@@ -1,0 +1,170 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/eren_titan_controller.gd" id="1_eren"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_ErenTitanBody"]
+radius = 2.15
+height = 15.0
+
+[sub_resource type="BoxMesh" id="Mesh_Torso"]
+size = Vector3(4.3, 5.4, 2.35)
+
+[sub_resource type="SphereMesh" id="Mesh_Head"]
+radius = 1.38
+height = 2.85
+
+[sub_resource type="BoxMesh" id="Mesh_Jaw"]
+size = Vector3(1.55, 0.72, 1.45)
+
+[sub_resource type="BoxMesh" id="Mesh_Teeth"]
+size = Vector3(1.38, 0.24, 0.35)
+
+[sub_resource type="BoxMesh" id="Mesh_Hair"]
+size = Vector3(3.1, 2.1, 2.6)
+
+[sub_resource type="SphereMesh" id="Mesh_Eye"]
+radius = 0.16
+height = 0.26
+
+[sub_resource type="CapsuleMesh" id="Mesh_Arm"]
+radius = 0.78
+height = 5.6
+
+[sub_resource type="SphereMesh" id="Mesh_FistCrystal"]
+radius = 0.96
+height = 1.92
+
+[sub_resource type="CapsuleMesh" id="Mesh_Leg"]
+radius = 0.96
+height = 6.8
+
+[sub_resource type="ParticleProcessMaterial" id="PM_Steam"]
+emission_shape = 1
+emission_sphere_radius = 2.6
+direction = Vector3(0, 1, 0)
+spread = 52.0
+initial_velocity_min = 1.8
+initial_velocity_max = 5.2
+gravity = Vector3(0, 2.2, 0)
+scale_min = 0.8
+scale_max = 2.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_SteamPuff"]
+albedo_color = Color(0.95, 0.95, 0.96, 0.45)
+transparency = 1
+shading_mode = 0
+
+[sub_resource type="SphereMesh" id="Mesh_SteamPuff"]
+material = SubResource("Mat_SteamPuff")
+radius = 0.9
+height = 1.8
+
+[sub_resource type="AnimationNodeStateMachine" id="SM_ErenTitan"]
+
+[node name="ErenAttackTitan" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_eren")
+
+[node name="BodyCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 0)
+shape = SubResource("Shape_ErenTitanBody")
+
+[node name="Visuals" type="Node3D" parent="."]
+metadata/rig_bone_spec = "72-bone humanoid rig (pelvis/spine/clavicles/wrists/ankles/jaw/eyes/10 fingers/10 toes/3 spline hair sway chains/muscle secondary)"
+metadata/tri_budget_target = 100000
+
+[node name="Torso" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.2, 0)
+mesh = SubResource("Mesh_Torso")
+
+[node name="Head" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.0, -0.18)
+
+[node name="SkullMesh" type="MeshInstance3D" parent="Visuals/Head"]
+mesh = SubResource("Mesh_Head")
+
+[node name="JawMesh" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, -0.45)
+mesh = SubResource("Mesh_Jaw")
+
+[node name="UpperTeeth" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, -1.08)
+mesh = SubResource("Mesh_Teeth")
+
+[node name="LowerTeeth" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.78, -1.04)
+mesh = SubResource("Mesh_Teeth")
+
+[node name="HairMass" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.55)
+mesh = SubResource("Mesh_Hair")
+
+[node name="LeftEye" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.46, 0.16, -1.16)
+mesh = SubResource("Mesh_Eye")
+
+[node name="RightEye" type="MeshInstance3D" parent="Visuals/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 0.16, -1.16)
+mesh = SubResource("Mesh_Eye")
+
+[node name="LeftArm" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.95, 10.6, 0)
+
+[node name="LeftArmMesh" type="MeshInstance3D" parent="Visuals/LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.1, 0)
+mesh = SubResource("Mesh_Arm")
+
+[node name="LeftFistCrystal" type="MeshInstance3D" parent="Visuals/LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -4.7, -0.25)
+visible = false
+mesh = SubResource("Mesh_FistCrystal")
+
+[node name="RightArm" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.95, 10.6, 0)
+
+[node name="RightArmMesh" type="MeshInstance3D" parent="Visuals/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.1, 0)
+mesh = SubResource("Mesh_Arm")
+
+[node name="RightFistCrystal" type="MeshInstance3D" parent="Visuals/RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -4.7, -0.25)
+visible = false
+mesh = SubResource("Mesh_FistCrystal")
+
+[node name="LeftLeg" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 3.4, 0)
+mesh = SubResource("Mesh_Leg")
+
+[node name="RightLeg" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 3.4, 0)
+mesh = SubResource("Mesh_Leg")
+
+[node name="CameraPivot" type="SpringArm3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.8, 0)
+spring_length = 22.0
+margin = 0.5
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+fov = 78.0
+
+[node name="AnimationTree" type="AnimationTree" parent="."]
+tree_root = SubResource("SM_ErenTitan")
+
+[node name="SteamParticles" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.8, 0.8)
+emitting = true
+amount = 28
+lifetime = 1.6
+process_material = SubResource("PM_Steam")
+draw_pass_1 = SubResource("Mesh_SteamPuff")
+
+[node name="SoundBiteHand" type="AudioStreamPlayer3D" parent="."]
+
+[node name="SoundLightningStrike" type="AudioStreamPlayer3D" parent="."]
+
+[node name="SoundTitanRoar" type="AudioStreamPlayer3D" parent="."]
+
+[node name="SoundFootsteps" type="AudioStreamPlayer3D" parent="."]
+
+[node name="SoundPunch" type="AudioStreamPlayer3D" parent="."]

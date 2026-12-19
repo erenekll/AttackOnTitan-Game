@@ -11,6 +11,7 @@ const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 8
 
 var local_player_name: String = "İzci"
+var selected_shifter_id: String = "attack" # attack, beast, armored, female, colossal
 var selected_titan_count: int = 12
 var map_seed: int = 1845
 var active_chunk_radius: int = 3

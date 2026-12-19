@@ -13,7 +13,8 @@ export type ScoutAnimState =
   | 'COMBO_1'
   | 'COMBO_2'
   | 'COMBO_3'
-  | 'SPIN_SLASH';
+  | 'SPIN_SLASH'
+  | 'BITE_HAND';
 
 export type TitanVariant = 0 | 1 | 2; // 0: HEAVY_15M, 1: PURE_15M, 2: FAST_SMALL
 
@@ -57,6 +58,9 @@ export interface ScoutJoints {
   glint_r: THREE.Mesh;
   slash_ring: THREE.Mesh;
   slash_vortex: THREE.Mesh;
+  slash_helix_a: THREE.Mesh;
+  slash_helix_b: THREE.Mesh;
+  shock_ring: THREE.Mesh;
   trail_x1: THREE.Mesh;
   trail_x2: THREE.Mesh;
   trail_rise_l: THREE.Mesh;
@@ -125,7 +129,7 @@ function dampAngle(current: number, targetDeg: number, blend: number): number {
   return current + diff * blend;
 }
 
-function setJointDeg(g: THREE.Group, x: number, y: number, z: number, blend: number): void {
+export function setJointDeg(g: THREE.Group, x: number, y: number, z: number, blend: number): void {
   g.rotation.x = dampAngle(g.rotation.x, x, blend);
   g.rotation.y = dampAngle(g.rotation.y, y, blend);
   g.rotation.z = dampAngle(g.rotation.z, z, blend);
@@ -161,7 +165,7 @@ export function countObjectTriangles(obj: THREE.Object3D): number {
  * per-ring radial cross-section sculpting (pectoral cleft, 6-pack abs, spine furrow,
  * fabric pleats, contoured jawline). Outward CCW winding for Three.js.
  */
-function createLoftGeometry(
+export function createLoftGeometry(
   rings: LoftRing[],
   segs = 20,
   capBottom = true,
@@ -572,7 +576,7 @@ function addMesh(
   return mesh;
 }
 
-function addLoft(
+export function addLoft(
   parent: THREE.Object3D,
   name: string,
   rings: LoftRing[],
@@ -625,7 +629,7 @@ function addCyl(
   return addMesh(parent, name, new THREE.CylinderGeometry(topR, botR, h, segs), mat, px, py, pz, rxDeg, ryDeg, rzDeg);
 }
 
-function addPivot(parent: THREE.Object3D, name: string, px: number, py: number, pz: number): THREE.Group {
+export function addPivot(parent: THREE.Object3D, name: string, px: number, py: number, pz: number): THREE.Group {
   const g = new THREE.Group();
   g.name = name;
   g.position.set(px, py, pz);
@@ -816,7 +820,7 @@ function createAnimeEyeTexture(irisMain: string, irisLight: string): THREE.Canva
  * Builds a silky smooth tapered anime hair strand hugging a 3D CatmullRom spline.
  * Oval cross-section tapers cleanly to a sharp tip with outward-facing normals.
  */
-function createTaperedStrandGeo(
+export function createTaperedStrandGeo(
   pts: Array<[number, number, number]>,
   widthBase: number,
   thickBase: number,
@@ -1158,6 +1162,122 @@ function getWoundTexture(): THREE.CanvasTexture {
   return cachedWoundTex;
 }
 
+let cachedNapeWoundTex: THREE.CanvasTexture | null = null;
+function getNapeCritWoundTexture(): THREE.CanvasTexture {
+  if (cachedNapeWoundTex) return cachedNapeWoundTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 128);
+
+  const halo = ctx.createRadialGradient(128, 64, 10, 128, 64, 120);
+  halo.addColorStop(0, 'rgba(130, 8, 12, 0.96)');
+  halo.addColorStop(0.5, 'rgba(180, 18, 22, 0.58)');
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Crossed X critical nape slash mask
+  const drawCrossSlash = (angle: number) => {
+    ctx.save();
+    ctx.translate(128, 64);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#190102';
+    ctx.beginPath();
+    ctx.moveTo(-110, 0);
+    ctx.quadraticCurveTo(0, -24, 110, 0);
+    ctx.quadraticCurveTo(0, 24, -110, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#d91620';
+    ctx.beginPath();
+    ctx.moveTo(-88, 0);
+    ctx.quadraticCurveTo(0, -13, 88, 0);
+    ctx.quadraticCurveTo(0, 13, -88, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 165, 120, 0.92)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-66, 0);
+    ctx.lineTo(66, 0);
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawCrossSlash(0.32);
+  drawCrossSlash(-0.36);
+
+  cachedNapeWoundTex = new THREE.CanvasTexture(canvas);
+  cachedNapeWoundTex.colorSpace = THREE.SRGBColorSpace;
+  return cachedNapeWoundTex;
+}
+
+let cachedWoundNormalTex: THREE.CanvasTexture | null = null;
+function getWoundNormalTexture(): THREE.CanvasTexture {
+  if (cachedWoundNormalTex) return cachedWoundNormalTex;
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const ny = (y / (h - 1)) * 2 - 1;
+    for (let x = 0; x < w; x++) {
+      const nx = (x / (w - 1)) * 2 - 1;
+      const taper = Math.max(0.05, 1 - nx * nx * 0.92);
+      const dist = ny / taper;
+      // Raised lip normal ridges flanking recessed central cavity
+      let gx = 0;
+      let gy = 0;
+      const lipBand = Math.exp(-Math.pow((Math.abs(dist) - 0.56) / 0.24, 2));
+      if (Math.abs(dist) < 1.15) {
+        gy = Math.sign(dist) * (Math.abs(dist) < 0.52 ? -0.68 : 0.54) * lipBand;
+        gx = nx * 0.16 * lipBand;
+      }
+      const gz = Math.sqrt(Math.max(0.1, 1 - gx * gx - gy * gy));
+      const idx = (y * w + x) * 4;
+      img.data[idx] = Math.round((gx * 0.5 + 0.5) * 255);
+      img.data[idx + 1] = Math.round((gy * 0.5 + 0.5) * 255);
+      img.data[idx + 2] = Math.round((gz * 0.5 + 0.5) * 255);
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  cachedWoundNormalTex = new THREE.CanvasTexture(canvas);
+  return cachedWoundNormalTex;
+}
+
+let cachedWoundRoughTex: THREE.CanvasTexture | null = null;
+function getWoundRoughnessTexture(): THREE.CanvasTexture {
+  if (cachedWoundRoughTex) return cachedWoundRoughTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  // Dry outer rim -> wet glossy interior cavity
+  ctx.fillStyle = '#cfcfcf';
+  ctx.fillRect(0, 0, 256, 128);
+  const grad = ctx.createRadialGradient(128, 64, 10, 128, 64, 118);
+  grad.addColorStop(0, '#121212');
+  grad.addColorStop(0.45, '#2b2b2b');
+  grad.addColorStop(0.78, '#8a8a8a');
+  grad.addColorStop(1, '#d8d8d8');
+  ctx.save();
+  ctx.translate(128, 64);
+  ctx.scale(1.0, 0.48);
+  ctx.translate(-128, -64);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.restore();
+  cachedWoundRoughTex = new THREE.CanvasTexture(canvas);
+  return cachedWoundRoughTex;
+}
+
 export function getTitanJointPivot(rig: TitanJoints, zone: TitanJointZone): THREE.Group {
   switch (zone) {
     case 'l_knee':
@@ -1185,24 +1305,38 @@ export function getTitanJointPivot(rig: TitanJoints, zone: TitanJointZone): THRE
   }
 }
 
+export interface AttachWoundOptions {
+  isNapeCrit?: boolean;
+  bladeTangent?: { x: number; y: number; z: number };
+  hitNormal?: { x: number; y: number; z: number };
+  depth?: number;
+}
+
 export interface AttachedTitanWound {
   mesh: THREE.Mesh;
-  material: THREE.MeshBasicMaterial;
+  material: THREE.MeshStandardMaterial;
   zone: TitanJointZone;
   baseScaleX: number;
   baseScaleY: number;
+  isNapeCrit: boolean;
 }
 
 export function attachTitanWound(
   rig: TitanJoints,
   zone: TitanJointZone,
   angleDeg: number,
-  lengthScale: number
+  lengthScale: number,
+  options?: AttachWoundOptions
 ): AttachedTitanWound {
   const pivot = getTitanJointPivot(rig, zone);
   const s = rig.heightM / 15.0;
-  const wWidth = (zone === 'torso' ? 2.8 : zone === 'head' ? 1.8 : 1.75) * lengthScale * s;
-  const wHeight = wWidth * 0.44;
+  const isNapeCrit = Boolean(options?.isNapeCrit || zone === 'nape');
+  const depthScale = clamp(options?.depth ?? (isNapeCrit ? 1.35 : 1.0), 0.6, 2.0);
+  const wWidth =
+    (zone === 'torso' ? 2.8 : zone === 'nape' ? 2.35 : zone === 'head' ? 1.8 : 1.75) *
+    lengthScale *
+    s;
+  const wHeight = wWidth * (isNapeCrit ? 0.52 : 0.44);
   const geo = new THREE.PlaneGeometry(wWidth, wHeight, 8, 2);
   // Gently wrap slash ribbon around curved cylindrical limb surface
   const pos = geo.attributes.position;
@@ -1213,8 +1347,15 @@ export function attachTitanWound(
   }
   geo.computeVertexNormals();
 
-  const material = new THREE.MeshBasicMaterial({
-    map: getWoundTexture(),
+  const material = new THREE.MeshStandardMaterial({
+    map: isNapeCrit ? getNapeCritWoundTexture() : getWoundTexture(),
+    normalMap: getWoundNormalTexture(),
+    normalScale: new THREE.Vector2(1.4 * depthScale, 1.8 * depthScale),
+    roughnessMap: getWoundRoughnessTexture(),
+    roughness: 0.48,
+    metalness: 0.08,
+    emissive: new THREE.Color(isNapeCrit ? 0xff4b2b : 0x6b0b0c),
+    emissiveIntensity: isNapeCrit ? 0.85 : 0.24,
     transparent: true,
     opacity: 0.96,
     side: THREE.DoubleSide,
@@ -1232,6 +1373,9 @@ export function attachTitanWound(
   } else if (zone === 'l_ankle' || zone === 'r_ankle') {
     mesh.position.set(0, 0.15 * s, 0.76 * s);
     mesh.rotation.set(0, 0, angleDeg * DEG);
+  } else if (zone === 'nape') {
+    mesh.position.set(0, 1.85 * s, 1.15 * s);
+    mesh.rotation.set(0, 0, angleDeg * DEG);
   } else if (zone === 'l_shoulder' || zone === 'r_shoulder') {
     const sx = zone === 'l_shoulder' ? -0.92 * s : 0.92 * s;
     mesh.position.set(sx, -0.25 * s, -0.62 * s);
@@ -1246,6 +1390,27 @@ export function attachTitanWound(
     mesh.position.set(0, 1.25 * s, -1.68 * s);
     mesh.rotation.set(0, Math.PI, angleDeg * DEG);
   }
+
+  // Optional precise alignment to blade_tangent & hit_normal on surface plane
+  if (options?.bladeTangent && options?.hitNormal) {
+    const nVec = new THREE.Vector3(options.hitNormal.x, options.hitNormal.y, options.hitNormal.z);
+    if (nVec.lengthSq() > 0.001) {
+      nVec.normalize();
+      const tVec = new THREE.Vector3(
+        options.bladeTangent.x,
+        options.bladeTangent.y,
+        options.bladeTangent.z
+      );
+      tVec.addScaledVector(nVec, -tVec.dot(nVec));
+      if (tVec.lengthSq() > 0.001) {
+        tVec.normalize();
+        const upAxis = new THREE.Vector3().crossVectors(nVec, tVec).normalize();
+        const basis = new THREE.Matrix4().makeBasis(tVec, upAxis, nVec);
+        mesh.quaternion.setFromRotationMatrix(basis);
+      }
+    }
+  }
+
   pivot.add(mesh);
   return {
     mesh,
@@ -1253,6 +1418,7 @@ export function attachTitanWound(
     zone,
     baseScaleX: 1,
     baseScaleY: 1,
+    isNapeCrit,
   };
 }
 
@@ -1942,6 +2108,53 @@ export function buildScoutRig(maxAnisotropy: number): ScoutJoints {
   slash_vortex.visible = false;
   root.add(slash_vortex);
 
+  const helixMatA = new THREE.MeshBasicMaterial({
+    map: slashTexCyan,
+    color: 0x45d6f5,
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const slash_helix_a = new THREE.Mesh(
+    createSlashRibbonGeometry(0.95, 2.15, Math.PI * 2.2, 40, 0.72),
+    helixMatA
+  );
+  slash_helix_a.position.set(0, 1.08, 0);
+  slash_helix_a.visible = false;
+  root.add(slash_helix_a);
+
+  const helixMatB = new THREE.MeshBasicMaterial({
+    map: slashTexGold,
+    color: 0xf5c453,
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const slash_helix_b = new THREE.Mesh(
+    createSlashRibbonGeometry(0.95, 2.15, Math.PI * 2.2, 40, -0.72),
+    helixMatB
+  );
+  slash_helix_b.position.set(0, 1.08, 0);
+  slash_helix_b.visible = false;
+  root.add(slash_helix_b);
+
+  const shockMat = new THREE.MeshBasicMaterial({
+    color: 0xdffaff,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const shock_ring = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.075, 10, 44), shockMat);
+  shock_ring.position.set(0, 1.05, 0);
+  shock_ring.rotation.x = Math.PI / 2;
+  shock_ring.visible = false;
+  root.add(shock_ring);
+
   // Legs: tailored cream riding breeches + wrapping leather thigh harness + knee-high riding boots (exact y = 0.00 m!)
   const buildLeg = (sideSign: number, prefix: 'Left' | 'Right') => {
     const hip = addPivot(hips, `${prefix}Hip`, sideSign * 0.105, -0.02, 0);
@@ -2073,6 +2286,9 @@ export function buildScoutRig(maxAnisotropy: number): ScoutJoints {
     glint_r,
     slash_ring,
     slash_vortex,
+    slash_helix_a,
+    slash_helix_b,
+    shock_ring,
     trail_x1,
     trail_x2,
     trail_rise_l,
@@ -2564,6 +2780,12 @@ export interface ScoutAnimParams {
   spinRoll: number;
   spinYaw: number;
   delta: number;
+  kasirgaTorque?: number;
+  kasirgaPhase?: string;
+  helixDensity?: number;
+  ribbonThickness?: number;
+  shockPulse?: number;
+  grappleLeanX?: number;
 }
 
 export function updateScoutAnimation(rig: ScoutJoints, p: ScoutAnimParams): void {
@@ -2633,16 +2855,49 @@ export function updateScoutAnimation(rig: ScoutJoints, p: ScoutAnimParams): void
     (rig.trail_rise_r.material as THREE.MeshBasicMaterial).opacity = flash * 0.95;
   }
 
-  const isCyclone = p.state === 'COMBO_3' || p.state === 'SPIN_SLASH';
+  const kTorque = clamp(p.kasirgaTorque ?? 0, 0, 1);
+  const helixDensity = clamp(p.helixDensity ?? 0, 0, 1);
+  const ribbonThick = clamp(p.ribbonThickness ?? 1, 1, 2.8);
+  const shockPulse = clamp(p.shockPulse ?? 0, 0, 1);
+  const isCyclone = p.state === 'COMBO_3' || p.state === 'SPIN_SLASH' || kTorque > 0.06;
   rig.slash_ring.visible = isCyclone;
   rig.slash_vortex.visible = isCyclone;
   if (isCyclone) {
-    rig.slash_ring.rotation.z += p.delta * 24;
-    rig.slash_vortex.rotation.y += p.delta * 28;
-    rig.slash_vortex.rotation.x = 0.32 + Math.sin(cp * Math.PI * 2) * 0.22;
-    const sc = p.state === 'COMBO_3' ? 0.92 + flash * 0.42 : 1.0;
-    rig.slash_ring.scale.setScalar(sc);
-    rig.slash_vortex.scale.setScalar(sc * 1.05);
+    const spinRate = 24 + kTorque * 30;
+    rig.slash_ring.rotation.z += p.delta * spinRate;
+    rig.slash_vortex.rotation.y += p.delta * (spinRate + 4);
+    rig.slash_vortex.rotation.x = 0.32 + Math.sin(cp * Math.PI * 2 + p.flutterTime) * 0.22;
+    const sc = (p.state === 'COMBO_3' ? 0.92 + flash * 0.42 : 0.98) * (0.9 + ribbonThick * 0.16);
+    rig.slash_ring.scale.set(sc, sc, 0.8 + ribbonThick * 0.32);
+    rig.slash_vortex.scale.setScalar(sc * (1.02 + kTorque * 0.2));
+  }
+
+  const showHelix = helixDensity > 0.18 || (p.state === 'SPIN_SLASH' && kTorque > 0.15);
+  rig.slash_helix_a.visible = showHelix;
+  rig.slash_helix_b.visible = showHelix;
+  if (showHelix) {
+    rig.slash_helix_a.rotation.y += p.delta * (20 + helixDensity * 28);
+    rig.slash_helix_a.rotation.z = 0.42 + kTorque * 0.28;
+    rig.slash_helix_b.rotation.y -= p.delta * (22 + helixDensity * 30);
+    rig.slash_helix_b.rotation.z = -0.42 - kTorque * 0.28;
+    const hScale = 0.85 + ribbonThick * 0.26;
+    rig.slash_helix_a.scale.set(hScale, 1 + helixDensity * 0.45, hScale);
+    rig.slash_helix_b.scale.set(hScale, 1 + helixDensity * 0.45, hScale);
+    (rig.slash_helix_a.material as THREE.MeshBasicMaterial).opacity = clamp(helixDensity * 0.56, 0, 0.6);
+    (rig.slash_helix_b.material as THREE.MeshBasicMaterial).opacity = clamp(helixDensity * 0.52, 0, 0.56);
+    (rig.slash_ring.material as THREE.MeshBasicMaterial).opacity = 0.42 + kTorque * 0.24;
+    (rig.slash_vortex.material as THREE.MeshBasicMaterial).opacity = 0.36 + kTorque * 0.22;
+  } else {
+    (rig.slash_ring.material as THREE.MeshBasicMaterial).opacity = 0.55;
+    (rig.slash_vortex.material as THREE.MeshBasicMaterial).opacity = 0.48;
+  }
+
+  rig.shock_ring.visible = shockPulse > 0.02;
+  if (shockPulse > 0.02) {
+    const prog = 1 - shockPulse;
+    const sScale = 0.85 + prog * 3.1;
+    rig.shock_ring.scale.setScalar(sScale);
+    (rig.shock_ring.material as THREE.MeshBasicMaterial).opacity = shockPulse * 0.85;
   }
 
   switch (p.state) {
@@ -2957,6 +3212,26 @@ export function updateScoutAnimation(rig: ScoutJoints, p: ScoutAnimParams): void
       setJointDeg(rig.cape_lower, -14 - wave3 * 18, 0, 0, blend);
       break;
     }
+    case 'BITE_HAND': {
+      // Eren transformation hand-bite stance
+      setJointDeg(rig.waist, -8, 6, 0, blend);
+      setJointDeg(rig.torso, -10, -8, 0, blend);
+      setJointDeg(rig.chest, -8, -10, 0, blend);
+      setJointDeg(rig.neck, -12, 8, -6, blend);
+      setJointDeg(rig.head, -16, 12, -8, blend);
+      setJointDeg(rig.hair_back, -22 - wave1 * 8, 0, c * 4, blend);
+      setJointDeg(rig.r_shoulder, 68, -24, 16, blend);
+      setJointDeg(rig.r_elbow, 96, 0, 0, blend);
+      setJointDeg(rig.r_wrist, 18, -14, 10, blend);
+      setJointDeg(rig.l_shoulder, 14, 10, -22, blend);
+      setJointDeg(rig.l_elbow, 38, 0, 0, blend);
+      setJointDeg(rig.l_hip, 12, 0, -8, blend);
+      setJointDeg(rig.r_hip, -10, 0, 8, blend);
+      setJointDeg(rig.cape_upper, -26 - wave1 * 12, 0, c * 8, blend);
+      setJointDeg(rig.cape_mid, -18 - wave2 * 14, 0, s * 10, blend);
+      setJointDeg(rig.cape_lower, -14 - wave3 * 16, 0, 0, blend);
+      break;
+    }
     case 'AIR_GLIDE': {
       hipY = rig.hipsBaseY + s * 0.025;
       setJointDeg(rig.waist, -8, 0, c * 2, blend);
@@ -3025,12 +3300,26 @@ export function updateScoutAnimation(rig: ScoutJoints, p: ScoutAnimParams): void
     }
   }
 
+  // Layered upper/lower body separation: spine twist, grapple lean & follow-through
+  const leanX = clamp(p.grappleLeanX ?? 0, -1, 1);
+  if (Math.abs(leanX) > 0.02 || kTorque > 0.05) {
+    const twistRad = (leanX * 14 + kTorque * 22 * Math.sin(p.flutterTime * 2.4)) * DEG;
+    rig.waist.rotation.y += twistRad * 0.35;
+    rig.chest.rotation.y += twistRad * 0.65;
+    rig.waist.rotation.z += -leanX * 11 * DEG;
+    const ftBoost = kTorque * 16 * DEG;
+    rig.cape_upper.rotation.x -= ftBoost * 0.6;
+    rig.cape_mid.rotation.x -= ftBoost * 0.9;
+    rig.cape_lower.rotation.x -= ftBoost * 1.2;
+    rig.hair_back.rotation.x -= ftBoost * 0.7;
+  }
+
   rig.hips.position.y = lerp(rig.hips.position.y, hipY, blend);
 
-  if (p.state === 'COMBO_3' || p.state === 'SPIN_SLASH') {
+  if (p.state === 'COMBO_3' || p.state === 'SPIN_SLASH' || p.kasirgaPhase === 'DECAY') {
     rig.hips.rotation.y = p.spinYaw;
     rig.hips.rotation.z = p.spinRoll;
-    rig.hips.rotation.x = -24 * DEG;
+    rig.hips.rotation.x = -24 * DEG * (p.kasirgaPhase === 'DECAY' ? clamp(kTorque + 0.2, 0.2, 1) : 1);
   } else {
     rig.hips.rotation.y = dampAngle(rig.hips.rotation.y, 0, blend);
     rig.hips.rotation.z = dampAngle(rig.hips.rotation.z, 0, blend);
@@ -3044,14 +3333,63 @@ export function updateTitanAnimation(
   walking: boolean,
   delta: number,
   poseMode: TitanPoseMode = 'normal',
-  hitFlash = 0
+  hitFlash = 0,
+  hitReactTimer = 0,
+  hitDirX = 0,
+  hitDirY = 0,
+  dissolveProgress = 0
 ): void {
+  // Clean limp collapse when defeated: NO accumulating +=/*=, NO tremor, NO jaw/tongue spasm
+  if (dissolveProgress > 0) {
+    const dp = clamp(dissolveProgress, 0, 1);
+    const dBlend = clamp(1 - Math.exp(-7.5 * delta), 0.06, 0.45);
+    const fall = Math.min(1, dp * 1.45);
+    setJointDeg(rig.waist, -18 * fall, 0, 4 * fall, dBlend);
+    setJointDeg(rig.torso, -22 * fall, 0, 3 * fall, dBlend);
+    setJointDeg(rig.chest, -14 * fall, 0, 0, dBlend);
+    setJointDeg(rig.neck, -18 * fall, 0, 0, dBlend);
+    setJointDeg(rig.head, -24 * fall, 6 * fall, 8 * fall, dBlend);
+    setJointDeg(rig.jaw, -14 * fall, 0, 0, dBlend);
+    setJointDeg(rig.tongue, 4, 0, 0, dBlend);
+    setJointDeg(rig.l_clavicle, 0, 0, -6 * fall, dBlend);
+    setJointDeg(rig.r_clavicle, 0, 0, 6 * fall, dBlend);
+    setJointDeg(rig.l_shoulder, 28 * fall, 0, -14 * fall, dBlend);
+    setJointDeg(rig.l_elbow, 18 * fall, 0, 0, dBlend);
+    setJointDeg(rig.l_wrist, -12 * fall, 0, 0, dBlend);
+    setJointDeg(rig.l_fingers, 16, 0, 0, dBlend);
+    setJointDeg(rig.r_shoulder, 24 * fall, 0, 14 * fall, dBlend);
+    setJointDeg(rig.r_elbow, 22 * fall, 0, 0, dBlend);
+    setJointDeg(rig.r_wrist, -12 * fall, 0, 0, dBlend);
+    setJointDeg(rig.r_fingers, 16, 0, 0, dBlend);
+    setJointDeg(rig.l_hip, 48 * fall, 0, -8 * fall, dBlend);
+    setJointDeg(rig.l_knee, -92 * fall, 0, 0, dBlend);
+    setJointDeg(rig.l_ankle, 28 * fall, 0, 0, dBlend);
+    setJointDeg(rig.l_toe, -14 * fall, 0, 0, dBlend);
+    setJointDeg(rig.r_hip, 44 * fall, 0, 8 * fall, dBlend);
+    setJointDeg(rig.r_knee, -88 * fall, 0, 0, dBlend);
+    setJointDeg(rig.r_ankle, 28 * fall, 0, 0, dBlend);
+    setJointDeg(rig.r_toe, -14 * fall, 0, 0, dBlend);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * (1 - fall * 0.42), dBlend);
+    return;
+  }
+
   const blend = clamp(1 - Math.exp(-(poseMode === 'normal' ? 11 : 13) * delta), 0.05, 1);
   const s = Math.sin(bobTime);
   const c = Math.cos(bobTime);
   const s2 = Math.sin(bobTime * 2);
   const bounceScale = clamp(rig.heightM / 15, 0.35, 1.15);
-  const tremor = Math.sin(bobTime * 7.5) * (hitFlash > 0 ? 7.5 : 2.2);
+  const tremor = Math.sin(bobTime * 7.5) * (hitFlash > 0 ? 5.2 : 2.0);
+
+  // Apply additive directional hit_react recoil offset at end (never accumulates during dissolve)
+  const applyHitReactAndDissolve = () => {
+    if (hitReactTimer > 0) {
+      const rw = clamp(hitReactTimer / 0.36, 0, 1) * 0.38;
+      rig.torso.rotation.z += (-hitDirX * 14 * rw) * DEG;
+      rig.torso.rotation.x += (hitDirY * 10 * rw) * DEG;
+      rig.head.rotation.z += (-hitDirX * 18 * rw) * DEG;
+      rig.head.rotation.y += (hitDirX * 12 * rw) * DEG;
+    }
+  };
 
   if (poseMode === 'kneel_left' || poseMode === 'kneel_right') {
     const kSign = poseMode === 'kneel_left' ? 1 : -1;
@@ -3097,6 +3435,7 @@ export function updateTitanAnimation(
     setJointDeg(rig.l_toe, -22, 0, 0, blend);
     setJointDeg(rig.r_toe, -22, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * 0.61 + Math.abs(s2) * 0.08 * bounceScale, blend);
+    applyHitReactAndDissolve();
     return;
   }
 
@@ -3122,6 +3461,7 @@ export function updateTitanAnimation(
     setJointDeg(rig.l_wrist, -38, 0, 0, blend);
     setJointDeg(rig.r_wrist, -38, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * 0.43, blend);
+    applyHitReactAndDissolve();
     return;
   }
 
@@ -3142,6 +3482,7 @@ export function updateTitanAnimation(
     setJointDeg(rig.r_hip, 14, 0, 6, blend);
     setJointDeg(rig.r_knee, -24, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * 0.91, blend);
+    applyHitReactAndDissolve();
     return;
   }
 
@@ -3162,6 +3503,7 @@ export function updateTitanAnimation(
     setJointDeg(rig.r_hip, 16 - s * 10, 0, 6, blend);
     setJointDeg(rig.r_knee, -24, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * 0.85, blend);
+    applyHitReactAndDissolve();
     return;
   }
 
@@ -3192,6 +3534,7 @@ export function updateTitanAnimation(
     setJointDeg(rig.r_ankle, 6, 0, -2, blend);
     setJointDeg(rig.r_toe, -2, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY + s * 0.07 * bounceScale, blend);
+    applyHitReactAndDissolve();
     return;
   }
 
@@ -3276,5 +3619,1486 @@ export function updateTitanAnimation(
     setJointDeg(rig.r_wrist, -20 - s * 14, 0, 12, blend);
     setJointDeg(rig.r_fingers, 12 + Math.abs(c) * 32, 0, 0, blend);
     rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY + Math.abs(s) * 0.3 * bounceScale, blend);
+  }
+  applyHitReactAndDissolve();
+}
+
+export interface AttackTitanJoints {
+  root: THREE.Group;
+  hips: THREE.Group;
+  torso: THREE.Group;
+  chest: THREE.Group;
+  neck: THREE.Group;
+  head: THREE.Group;
+  jaw: THREE.Group;
+  hairBack: THREE.Group;
+  hairL: THREE.Group;
+  hairR: THREE.Group;
+  lClavicle: THREE.Group;
+  lShoulder: THREE.Group;
+  lElbow: THREE.Group;
+  lWrist: THREE.Group;
+  lFistCrystal: THREE.Group;
+  rClavicle: THREE.Group;
+  rShoulder: THREE.Group;
+  rElbow: THREE.Group;
+  rWrist: THREE.Group;
+  rFistCrystal: THREE.Group;
+  lHip: THREE.Group;
+  lKnee: THREE.Group;
+  lAnkle: THREE.Group;
+  rHip: THREE.Group;
+  rKnee: THREE.Group;
+  rAnkle: THREE.Group;
+  skinMat: THREE.MeshStandardMaterial;
+  muscleMat: THREE.MeshStandardMaterial;
+  crystalMat: THREE.MeshStandardMaterial;
+  eyeMat: THREE.MeshBasicMaterial;
+  eyeGlowMat: THREE.MeshBasicMaterial;
+  hipsBaseY: number;
+}
+
+/**
+ * Generates seamless 512px procedural maps faithful to the Eren Attack Titan reference art:
+ * warm sandy golden-tan ochre skin (#b8956c), fine dry parchment crackled mottling,
+ * bold dark-umber inked muscle contour striations, subtle sheen roughness, and restrained amber veins.
+ */
+function createAttackTitanPbrMaps(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const S = 512;
+  const albedoC = document.createElement('canvas');
+  const bumpC = document.createElement('canvas');
+  const roughC = document.createElement('canvas');
+  const emiC = document.createElement('canvas');
+  albedoC.width = bumpC.width = roughC.width = emiC.width = S;
+  albedoC.height = bumpC.height = roughC.height = emiC.height = S;
+
+  const actx = albedoC.getContext('2d')!;
+  const bctx = bumpC.getContext('2d')!;
+  const rctx = roughC.getContext('2d')!;
+  const ectx = emiC.getContext('2d')!;
+
+  // Reference-faithful warm sandy golden-tan ochre skin base
+  actx.fillStyle = '#b9966c';
+  actx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = '#b8b8b8'; // ~0.72 matte parchment skin with lighter highlight patches
+  rctx.fillRect(0, 0, S, S);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, S, S);
+
+  // Subtle organic mottled tone washes matching the painterly ochre shading
+  for (let i = 0; i < 160; i++) {
+    const cx = (i * 97 + (i % 7) * 41) % S;
+    const cy = (i * 139 + (i % 11) * 29) % S;
+    const rad = 22 + (i % 5) * 14;
+    const g = actx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    const light = i % 2 === 0;
+    g.addColorStop(0, light ? 'rgba(228, 198, 158, 0.16)' : 'rgba(96, 68, 42, 0.15)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    actx.fillStyle = g;
+    actx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+
+  // Soft painterly vertical-diagonal muscle fibers (avoids horizontal ring banding across torso/limbs)
+  for (let i = 0; i < 360; i++) {
+    const x = (i * 67 + (i % 13) * 17) % S;
+    const y = (i * 83 + (i % 9) * 23) % S;
+    const w = 10 + (i % 18);
+    const h = 42 + (i % 95);
+    const dark = i % 3 === 0;
+    const ag = actx.createRadialGradient(x, y, 2, x, y, Math.max(w, h) * 0.45);
+    ag.addColorStop(0, dark ? 'rgba(64, 42, 24, 0.14)' : 'rgba(232, 206, 166, 0.14)');
+    ag.addColorStop(1, 'rgba(0,0,0,0)');
+    actx.fillStyle = ag;
+    actx.fillRect(x - w * 2, y - h * 0.5, w * 4, h);
+
+    const bg = bctx.createRadialGradient(x, y, 1, x, y, Math.max(w, h) * 0.35);
+    bg.addColorStop(0, dark ? 'rgba(86,86,86,0.18)' : 'rgba(182,182,182,0.18)');
+    bg.addColorStop(1, 'rgba(128,128,128,0)');
+    bctx.fillStyle = bg;
+    bctx.fillRect(x - w * 2, y - h * 0.5, w * 4, h);
+
+    if (!dark && i % 2 === 0) {
+      rctx.fillStyle = 'rgba(118, 118, 118, 0.18)';
+      rctx.fillRect(x, y, w * 1.1, h * 0.55);
+    }
+  }
+
+  // Fine crackled dry-parchment skin grain / inked surface veins seen on forearms, chest & legs
+  const drawCrackVein = (startX: number, startY: number, seed: number, depth: number) => {
+    let cx = startX;
+    let cy = startY;
+    let ang = (seed * 1.9) % (Math.PI * 2);
+    actx.beginPath();
+    bctx.beginPath();
+    ectx.beginPath();
+    actx.moveTo(cx, cy);
+    bctx.moveTo(cx, cy);
+    ectx.moveTo(cx, cy);
+    const steps = depth === 0 ? 14 : 7;
+    for (let st = 1; st <= steps; st++) {
+      ang += Math.sin(seed * 3.4 + st * 1.85) * 0.78;
+      cx += Math.cos(ang) * (depth === 0 ? 11 : 7);
+      cy += Math.sin(ang) * (depth === 0 ? 13 : 8);
+      actx.lineTo(cx, cy);
+      bctx.lineTo(cx, cy);
+      ectx.lineTo(cx, cy);
+      if (depth === 0 && st % 4 === 0) {
+        drawCrackVein(cx, cy, seed + st * 5.7, 1);
+      }
+    }
+    actx.strokeStyle = depth === 0 ? 'rgba(52, 34, 18, 0.30)' : 'rgba(52, 34, 18, 0.18)';
+    actx.lineWidth = depth === 0 ? 1.5 : 0.85;
+    actx.stroke();
+
+    bctx.strokeStyle = 'rgba(92, 92, 92, 0.32)';
+    bctx.lineWidth = depth === 0 ? 1.5 : 0.9;
+    bctx.stroke();
+
+    if (depth === 0) {
+      ectx.strokeStyle = 'rgba(255, 112, 34, 0.45)';
+      ectx.lineWidth = 1.0;
+      ectx.stroke();
+    }
+  };
+
+  for (let v = 0; v < 36; v++) {
+    drawCrackVein((v * 113 + 31) % S, (v * 79 + 47) % S, v * 6.31 + 1.1, 0);
+  }
+
+  const wrap = (c: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, 1);
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  return {
+    map: wrap(albedoC, true),
+    bumpMap: wrap(bumpC, false),
+    roughnessMap: wrap(roughC, false),
+    emissiveMap: wrap(emiC, true),
+  };
+}
+
+export function createEyeGlowSpriteTex(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 1.5, 32, 32, 28);
+  g.addColorStop(0, 'rgba(220, 255, 232, 1.0)');
+  g.addColorStop(0.20, 'rgba(72, 255, 136, 0.85)');
+  g.addColorStop(0.55, 'rgba(20, 200, 86, 0.24)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Generates an inverted-hull anime ink contour outline mesh by pushing vertices
+ * uniformly along their smoothed normals. Gives razor-sharp Attack on Titan
+ * illustrated linework around muscles, jaw, ears, claws, and hair strands.
+ */
+export function addInkHull(
+  mesh: THREE.Mesh,
+  inkMat: THREE.Material,
+  thickness: number
+): THREE.Mesh {
+  const src = mesh.geometry;
+  const clone = src.clone();
+  if (!clone.getAttribute('normal')) {
+    clone.computeVertexNormals();
+  }
+  const pos = clone.getAttribute('position') as THREE.BufferAttribute;
+  const norm = clone.getAttribute('normal') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(
+      i,
+      pos.getX(i) + norm.getX(i) * thickness,
+      pos.getY(i) + norm.getY(i) * thickness,
+      pos.getZ(i) + norm.getZ(i) * thickness
+    );
+  }
+  pos.needsUpdate = true;
+  const hull = new THREE.Mesh(clone, inkMat);
+  hull.castShadow = false;
+  hull.receiveShadow = false;
+  hull.raycast = () => {};
+  mesh.add(hull);
+  return hull;
+}
+
+/**
+ * Helper to draw crisp recessed dark-umber inked muscle contour lines
+ * directly onto the torso/limbs for authentic anime anatomy definition.
+ */
+export function addContourLine(
+  parent: THREE.Object3D,
+  pts: Array<[number, number, number]>,
+  radiusStart: number,
+  radiusEnd: number,
+  mat: THREE.Material,
+  tubularSegs = 12
+): THREE.Mesh {
+  const geo = createTaperedStrandGeo(pts, radiusStart, radiusEnd, tubularSegs, 5);
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = false;
+  parent.add(m);
+  return m;
+}
+
+function createHardeningGauntlet(s: number, crystalMat: THREE.Material): THREE.Group {
+  const grp = new THREE.Group();
+  grp.visible = false;
+
+  const shellGeo = createLoftGeometry(
+    [
+      { y: 1.55 * s, rx: 0.66 * s, rz: 0.60 * s, shapeMod: (th) => 1 + 0.11 * Math.cos(th * 6) },
+      { y: 0.95 * s, rx: 0.74 * s, rz: 0.68 * s, shapeMod: (th) => 1 + 0.13 * Math.cos(th * 5 + 0.4) },
+      { y: 0.15 * s, rx: 0.68 * s, rz: 0.62 * s, shapeMod: (th) => 1 + 0.14 * Math.cos(th * 6 + 0.8) },
+      { y: -0.55 * s, rx: 0.76 * s, rz: 0.70 * s, shapeMod: (th) => 1 + 0.16 * Math.cos(th * 5) },
+      { y: -1.12 * s, rx: 0.50 * s, rz: 0.48 * s },
+    ],
+    14,
+    true,
+    true
+  );
+  const shell = new THREE.Mesh(shellGeo, crystalMat);
+  grp.add(shell);
+
+  const spikeData: Array<[number, number, number, number, number, number, number]> = [
+    [0.0, 0.95, 0.56, 0.24, 1.85, 0.48, 0.0],
+    [-0.46, 0.45, 0.40, 0.20, 1.48, 0.44, -0.55],
+    [0.46, 0.45, 0.40, 0.20, 1.48, 0.44, 0.55],
+    [-0.34, -0.42, 0.52, 0.19, 1.15, 0.65, -0.45],
+    [0.34, -0.42, 0.52, 0.19, 1.15, 0.65, 0.45],
+    [0.0, -0.78, -0.60, 0.22, 0.95, -0.92, 0.0],
+    [-0.33, -0.76, -0.54, 0.16, 0.80, -0.92, -0.22],
+    [0.33, -0.76, -0.54, 0.16, 0.80, -0.92, 0.22],
+  ];
+  for (const [px, py, pz, r, h, rx, rz] of spikeData) {
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(r * s, h * s, 5), crystalMat);
+    sp.position.set(px * s, py * s, pz * s);
+    sp.rotation.set(rx, 0, rz);
+    grp.add(sp);
+  }
+  return grp;
+}
+
+export function buildAttackTitanRig(heightM = 15): AttackTitanJoints {
+  const s = heightM / 15.0;
+  const root = new THREE.Group();
+  root.name = 'ErenAttackTitanRig';
+
+  const pbr = createAttackTitanPbrMaps();
+
+  // Authentic sandy golden-tan ochre skin matching /public/assets/aistudio/image_51f18a59.png
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xd8bd96,
+    map: pbr.map,
+    bumpMap: pbr.bumpMap,
+    bumpScale: 0.10 * s,
+    roughnessMap: pbr.roughnessMap,
+    roughness: 0.72,
+    metalness: 0.04,
+    emissive: new THREE.Color(0xff6b24),
+    emissiveMap: pbr.emissiveMap,
+    emissiveIntensity: 0.08,
+  });
+
+  // Deeper shaded ochre-umber tone for recessed crevices, tendons & neck hollows
+  const muscleMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3e24,
+    bumpMap: pbr.bumpMap,
+    bumpScale: 0.08 * s,
+    roughness: 0.68,
+    metalness: 0.03,
+    emissive: new THREE.Color(0x8a300e),
+    emissiveIntensity: 0.04,
+  });
+
+  // Crisp dark-espresso anime ink contour material for inverted hulls & muscle crease lines
+  const inkMat = new THREE.MeshBasicMaterial({
+    color: 0x1b120b,
+    side: THREE.BackSide,
+  });
+  const lineInkMat = new THREE.MeshBasicMaterial({
+    color: 0x26180d,
+  });
+
+  // Dark espresso-brown messy hair with warm chestnut highlight tint
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: 0x241911,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+  const hairHighlightMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2a1b,
+    roughness: 0.62,
+    metalness: 0.10,
+  });
+
+  // Clenched exposed ivory teeth & muted dark-brown gum crevices (NO bright red lipstick mouth)
+  const toothMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dcc6,
+    roughness: 0.34,
+    metalness: 0.02,
+  });
+  const gumMat = new THREE.MeshStandardMaterial({
+    color: 0x2a1a14,
+    roughness: 0.52,
+    metalness: 0.02,
+  });
+  const socketMat = new THREE.MeshBasicMaterial({
+    color: 0x150e09,
+  });
+
+  // Pinpoint glowing emerald-green eyes + tight bloom halo
+  const eyeMat = new THREE.MeshBasicMaterial({
+    color: 0x6dff9e,
+  });
+  const eyeGlowMat = new THREE.MeshBasicMaterial({
+    map: createEyeGlowSpriteTex(),
+    color: 0x4bff88,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0xdff8ff,
+    emissive: new THREE.Color(0x28bfff),
+    emissiveIntensity: 2.6,
+    roughness: 0.06,
+    metalness: 0.48,
+    transparent: true,
+    opacity: 0.0,
+  });
+
+  // Lean towering 8.5-head Attack Titan proportions (longer athletic legs, narrow waist, wide flat shoulders)
+  const hipsBaseY = 7.86 * s;
+  const hips = addPivot(root, 'Hips', 0, hipsBaseY, 0);
+  const inkThin = 0.036 * s;
+  const inkMed = 0.052 * s;
+
+  // Seamless pelvis / iliac crest / pubic wedge flowing directly into thighs (zero horizontal seam)
+  const pelvisMesh = addLoft(
+    hips,
+    'Pelvis',
+    [
+      { y: -1.16 * s, rx: 1.18 * s, rz: 0.84 * s, backScale: 1.18, frontScale: 0.92 },
+      {
+        y: -0.52 * s,
+        rx: 1.56 * s,
+        rz: 0.98 * s,
+        backScale: 1.28,
+        frontScale: 0.98,
+        shapeMod: (th) => (Math.sin(th) > 0 ? 1 + 0.14 * Math.abs(Math.sin(th * 2)) : 1),
+      },
+      { y: 0.22 * s, rx: 1.58 * s, rz: 0.96 * s, backScale: 1.10 },
+      { y: 0.78 * s, rx: 1.48 * s, rz: 0.92 * s, frontScale: 0.98 },
+    ],
+    skinMat,
+    36
+  );
+  pelvisMesh.castShadow = true;
+  addInkHull(pelvisMesh, inkMat, inkMed);
+
+  // Lower spine / sculpted narrow V-taper abdomen (iconic 8-pack + deep Apollo's Belt V-lines)
+  const torso = addPivot(hips, 'SpineLower', 0, 0.56 * s, 0);
+  const abdomenMesh = addLoft(
+    torso,
+    'Abdomen',
+    [
+      { y: -0.24 * s, rx: 1.48 * s, rz: 0.92 * s },
+      {
+        y: 0.52 * s,
+        rx: 1.38 * s,
+        rz: 0.92 * s,
+        shapeMod: (th) => {
+          const front = Math.sin(th) < -0.25;
+          const back = Math.sin(th) > 0.35;
+          if (front) return 1 + 0.05 * Math.cos(th * 6);
+          if (back) return 1 - 0.10 * Math.pow(Math.sin(th), 6);
+          return 1 + 0.06 * Math.abs(Math.cos(th));
+        },
+      },
+      {
+        y: 1.34 * s,
+        rx: 1.52 * s,
+        rz: 0.98 * s,
+        shapeMod: (th) => {
+          const front = Math.sin(th) < -0.25;
+          const back = Math.sin(th) > 0.35;
+          if (front) return 1 + 0.055 * Math.cos(th * 6);
+          if (back) return 1 - 0.11 * Math.pow(Math.sin(th), 6);
+          return 1 + 0.07 * Math.abs(Math.cos(th));
+        },
+      },
+      {
+        y: 2.18 * s,
+        rx: 1.78 * s,
+        rz: 1.08 * s,
+        frontScale: 1.06,
+        backScale: 1.10,
+        shapeMod: (th) => (Math.sin(th) > 0.35 ? 1 - 0.11 * Math.pow(Math.sin(th), 6) : 1 + 0.05 * Math.cos(th * 4)),
+      },
+    ],
+    skinMat,
+    38
+  );
+  abdomenMesh.castShadow = true;
+  addInkHull(abdomenMesh, inkMat, inkMed);
+
+  // Crisp flat-fronted beveled 8-pack abdominal slabs (4 stacked rows) with inked division lines
+  for (let row = 0; row < 4; row++) {
+    const abY = (0.34 + row * 0.48) * s;
+    const widthScale = row === 3 ? 1.14 : row === 0 ? 0.90 : 1.04;
+    for (const side of [-1, 1]) {
+      const ab = addLoft(
+        torso,
+        `Ab_${row}_${side}`,
+        [
+          { y: -0.18 * s, rx: 0.24 * widthScale * s, rz: 0.12 * s },
+          { y: -0.11 * s, rx: 0.28 * widthScale * s, rz: 0.17 * s },
+          { y: 0.11 * s, rx: 0.28 * widthScale * s, rz: 0.17 * s },
+          { y: 0.18 * s, rx: 0.24 * widthScale * s, rz: 0.12 * s },
+        ],
+        skinMat,
+        14
+      );
+      ab.position.set(side * 0.31 * widthScale * s, abY, -0.88 * s);
+      ab.rotation.set(0.04, side * -0.14, side * (row === 0 ? -0.14 : 0));
+      addInkHull(ab, inkMat, 0.020 * s);
+    }
+    // Horizontal dark ab crease line
+    addContourLine(
+      torso,
+      [
+        [-0.64 * widthScale * s, abY - 0.21 * s, -0.98 * s],
+        [0, abY - 0.22 * s, -1.03 * s],
+        [0.64 * widthScale * s, abY - 0.21 * s, -0.98 * s],
+      ],
+      0.032 * s,
+      0.032 * s,
+      lineInkMat,
+      8
+    );
+  }
+  // Vertical center linea alba ink crease down the 8-pack
+  addContourLine(
+    torso,
+    [
+      [0, -0.16 * s, -0.96 * s],
+      [0, 1.05 * s, -1.04 * s],
+      [0, 2.28 * s, -1.14 * s],
+    ],
+    0.034 * s,
+    0.034 * s,
+    lineInkMat,
+    10
+  );
+  // Deep Apollo's Belt V-lines sweeping down across pelvis front
+  for (const side of [-1, 1]) {
+    addContourLine(
+      torso,
+      [
+        [side * 1.18 * s, 0.52 * s, -0.78 * s],
+        [side * 0.72 * s, -0.14 * s, -0.95 * s],
+        [side * 0.28 * s, -0.84 * s, -0.88 * s],
+      ],
+      0.042 * s,
+      0.026 * s,
+      lineInkMat,
+      10
+    );
+    // Lateral serratus rib notches framing upper waist
+    for (let r = 0; r < 3; r++) {
+      addContourLine(
+        torso,
+        [
+          [side * 1.48 * s, (1.42 + r * 0.34) * s, -0.44 * s],
+          [side * 1.10 * s, (1.30 + r * 0.34) * s, -0.84 * s],
+          [side * 0.78 * s, (1.22 + r * 0.34) * s, -0.98 * s],
+        ],
+        0.028 * s,
+        0.018 * s,
+        lineInkMat,
+        7
+      );
+    }
+  }
+
+  // Broad Lean Heroic Upper Chest (flared lats + wide flat angular shoulders)
+  const chest = addPivot(torso, 'Chest', 0, 2.02 * s, 0);
+  const chestMesh = addLoft(
+    chest,
+    'Ribcage',
+    [
+      {
+        y: -0.18 * s,
+        rx: 1.72 * s,
+        rz: 1.06 * s,
+        frontScale: 1.05,
+        backScale: 1.08,
+        shapeMod: (th) => (Math.sin(th) > 0.35 ? 1 - 0.11 * Math.pow(Math.sin(th), 6) : 1 + 0.04 * Math.cos(th * 6)),
+      },
+      {
+        y: 0.76 * s,
+        rx: 2.38 * s,
+        rz: 1.24 * s,
+        frontScale: 1.12,
+        backScale: 1.14,
+        shapeMod: (th) => {
+          const isBack = Math.sin(th) > 0.25;
+          const isFront = Math.sin(th) < -0.25;
+          if (isBack) return 1 - 0.14 * Math.pow(Math.sin(th), 8) + 0.06 * Math.abs(Math.sin(th * 2));
+          if (isFront) return 1 - 0.08 * Math.pow(-Math.sin(th), 10) + 0.07 * Math.abs(Math.sin(th * 2));
+          return 1 + 0.09; // wide athletic lat flare
+        },
+      },
+      {
+        y: 1.66 * s,
+        rx: 2.66 * s,
+        rz: 1.22 * s,
+        frontScale: 1.14,
+        backScale: 1.12,
+        shapeMod: (th) => {
+          const isBack = Math.sin(th) > 0.25;
+          const isFront = Math.sin(th) < -0.25;
+          if (isBack) return 1 - 0.13 * Math.pow(Math.sin(th), 8) + 0.06 * Math.abs(Math.sin(th * 2));
+          if (isFront) return 1 - 0.09 * Math.pow(-Math.sin(th), 10) + 0.08 * Math.abs(Math.sin(th * 2));
+          return 1 + 0.04;
+        },
+      },
+      { y: 2.28 * s, rx: 2.12 * s, rz: 0.98 * s, frontScale: 0.96, backScale: 1.04 },
+      { y: 2.68 * s, rx: 1.08 * s, rz: 0.80 * s },
+    ],
+    skinMat,
+    40
+  );
+  chestMesh.castShadow = true;
+  addInkHull(chestMesh, inkMat, inkMed);
+
+  // Flat beveled sculpted heroic pectorals (matching reference illustration's angular horizontal slabs!)
+  for (const side of [-1, 1]) {
+    const pec = addLoft(
+      chest,
+      side < 0 ? 'PecL' : 'PecR',
+      [
+        { y: -0.46 * s, rx: 0.82 * s, rz: 0.18 * s },
+        { y: -0.26 * s, rx: 0.96 * s, rz: 0.28 * s },
+        { y: 0.26 * s, rx: 0.96 * s, rz: 0.28 * s },
+        { y: 0.46 * s, rx: 0.78 * s, rz: 0.18 * s },
+      ],
+      skinMat,
+      20
+    );
+    pec.position.set(side * 1.04 * s, 1.38 * s, -1.12 * s);
+    pec.rotation.set(0.08, side * -0.20, side * 0.08);
+    pec.castShadow = true;
+    addInkHull(pec, inkMat, 0.028 * s);
+
+    // Crisp horizontal lower pec ink line curving up toward the armpit
+    addContourLine(
+      chest,
+      [
+        [side * 0.08 * s, 0.94 * s, -1.36 * s],
+        [side * 1.15 * s, 0.86 * s, -1.32 * s],
+        [side * 1.96 * s, 1.24 * s, -0.96 * s],
+      ],
+      0.046 * s,
+      0.030 * s,
+      lineInkMat,
+      10
+    );
+    // Diagonal pectoral fiber striations fanning from sternum toward deltoid
+    for (let f = 0; f < 3; f++) {
+      addContourLine(
+        chest,
+        [
+          [side * 0.22 * s, (1.16 + f * 0.22) * s, -1.39 * s],
+          [side * 1.04 * s, (1.28 + f * 0.16) * s, -1.38 * s],
+          [side * 1.88 * s, (1.42 + f * 0.10) * s, -1.06 * s],
+        ],
+        0.022 * s,
+        0.014 * s,
+        lineInkMat,
+        7
+      );
+    }
+
+    // Prominent collarbone / clavicle ridge
+    addContourLine(
+      chest,
+      [
+        [side * 0.18 * s, 2.08 * s, -1.08 * s],
+        [side * 1.22 * s, 2.20 * s, -0.98 * s],
+        [side * 2.22 * s, 2.12 * s, -0.48 * s],
+      ],
+      0.036 * s,
+      0.028 * s,
+      lineInkMat,
+      8
+    );
+
+    // Sweeping high arched trapezius ridge connecting shoulders cleanly to neck
+    const trap = new THREE.Mesh(new THREE.SphereGeometry(0.96 * s, 18, 12), skinMat);
+    trap.scale.set(1.36, 0.56, 0.72);
+    trap.position.set(side * 1.24 * s, 2.34 * s, 0.10 * s);
+    trap.rotation.z = side * -0.40;
+    chest.add(trap);
+    addInkHull(trap, inkMat, inkThin);
+
+    // Exposed dorsal scapula blade ridge on upper back
+    const scapula = new THREE.Mesh(new THREE.SphereGeometry(1.06 * s, 16, 12), skinMat);
+    scapula.scale.set(0.92, 1.12, 0.48);
+    scapula.position.set(side * 1.14 * s, 1.44 * s, 1.02 * s);
+    scapula.rotation.z = side * -0.20;
+    chest.add(scapula);
+    addInkHull(scapula, inkMat, inkThin);
+  }
+  // Vertical sternum cleft ink shadow between the squared pectorals
+  addContourLine(
+    chest,
+    [
+      [0, 0.84 * s, -1.32 * s],
+      [0, 1.45 * s, -1.38 * s],
+      [0, 2.05 * s, -1.16 * s],
+    ],
+    0.045 * s,
+    0.035 * s,
+    lineInkMat,
+    8
+  );
+
+  // Muscular corded neck with crisp sternocleidomastoid V-tendons
+  const neck = addPivot(chest, 'Neck', 0, 2.42 * s, -0.06 * s);
+  const neckMesh = addLoft(
+    neck,
+    'NeckMesh',
+    [
+      { y: -0.14 * s, rx: 1.00 * s, rz: 0.86 * s },
+      {
+        y: 0.54 * s,
+        rx: 0.68 * s,
+        rz: 0.68 * s,
+        shapeMod: (th) => 1 + 0.08 * Math.cos(th * 4),
+      },
+      { y: 1.24 * s, rx: 0.58 * s, rz: 0.62 * s },
+    ],
+    skinMat,
+    24
+  );
+  neckMesh.castShadow = true;
+  addInkHull(neckMesh, inkMat, inkThin);
+
+  for (const side of [-1, 1]) {
+    const tendon = new THREE.Mesh(new THREE.CylinderGeometry(0.085 * s, 0.13 * s, 1.22 * s, 8), muscleMat);
+    tendon.position.set(side * 0.34 * s, 0.52 * s, -0.50 * s);
+    tendon.rotation.set(0.18, 0, side * -0.28);
+    neck.add(tendon);
+  }
+
+  // === ICONIC GAUNT V-CHIN EREN ATTACK TITAN HEAD (matching /public/assets/aistudio/image_51f18a59.png) ===
+  const head = addPivot(neck, 'Head', 0, 1.02 * s, -0.14 * s);
+
+  const craniumMesh = addLoft(
+    head,
+    'Cranium',
+    [
+      { y: -0.06 * s, rx: 0.56 * s, rz: 0.72 * s, frontScale: 1.18 }, // narrow gaunt maxilla
+      {
+        y: 0.48 * s,
+        rx: 0.82 * s,
+        rz: 0.96 * s,
+        frontScale: 1.18,
+        shapeMod: (th) => (Math.sin(th) < -0.25 ? 1 + 0.09 * Math.abs(Math.cos(th * 2)) : 1), // razor cheekbones
+      },
+      { y: 1.04 * s, rx: 0.96 * s, rz: 1.08 * s, frontScale: 1.08, backScale: 1.12 }, // temples / angry brow
+      { y: 1.56 * s, rx: 0.94 * s, rz: 1.04 * s, backScale: 1.14 },
+      { y: 1.96 * s, rx: 0.62 * s, rz: 0.72 * s },
+    ],
+    skinMat,
+    32
+  );
+  craniumMesh.castShadow = true;
+  addInkHull(craniumMesh, inkMat, 0.036 * s);
+
+  // Fierce slanted heavy brow ridges + sharp narrow nose bridge
+  for (const side of [-1, 1]) {
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.11 * s, 0.44 * s, 4, 8), skinMat);
+    brow.position.set(side * 0.36 * s, 1.02 * s, -1.04 * s);
+    brow.rotation.set(0.14, side * -0.24, Math.PI * 0.5 + side * -0.36);
+    head.add(brow);
+    addInkHull(brow, inkMat, 0.022 * s);
+
+    // Deep gaunt cheek tendon lines sloping down past mouth corners (key signature feature!)
+    addContourLine(
+      head,
+      [
+        [side * 0.74 * s, 0.72 * s, -0.78 * s],
+        [side * 0.56 * s, 0.42 * s, -0.94 * s],
+        [side * 0.42 * s, 0.06 * s, -0.84 * s],
+      ],
+      0.030 * s,
+      0.018 * s,
+      lineInkMat,
+      8
+    );
+    addContourLine(
+      head,
+      [
+        [side * 0.66 * s, 0.64 * s, -0.84 * s],
+        [side * 0.46 * s, 0.36 * s, -0.98 * s],
+      ],
+      0.020 * s,
+      0.014 * s,
+      lineInkMat,
+      6
+    );
+  }
+
+  // Sharp gaunt nose bridge
+  const nose = addLoft(
+    head,
+    'NoseBridge',
+    [
+      { y: 0.48 * s, rx: 0.16 * s, rz: 0.20 * s, oz: -1.16 * s },
+      { y: 0.72 * s, rx: 0.11 * s, rz: 0.15 * s, oz: -1.24 * s },
+      { y: 0.98 * s, rx: 0.10 * s, rz: 0.11 * s, oz: -1.06 * s },
+    ],
+    skinMat,
+    12
+  );
+  nose.rotation.x = 0.06;
+  addInkHull(nose, inkMat, 0.018 * s);
+
+  // Iconic sharp pointed elf-like Attack Titan ears angled ~35° upward & outward peeking cleanly through hair!
+  for (const side of [-1, 1]) {
+    const ear = addLoft(
+      head,
+      side < 0 ? 'EarL' : 'EarR',
+      [
+        { y: 0, rx: 0.16 * s, rz: 0.22 * s },
+        { y: 0.42 * s, rx: 0.11 * s, rz: 0.14 * s },
+        { y: 0.86 * s, rx: 0.025 * s, rz: 0.04 * s },
+      ],
+      skinMat,
+      12
+    );
+    ear.position.set(side * 0.90 * s, 0.82 * s, 0.04 * s);
+    ear.rotation.set(0.22, side * -0.18, side * -0.98);
+    addInkHull(ear, inkMat, 0.022 * s);
+  }
+
+  // Deeply shadowed dark eye sockets + fierce pinpoint emerald-green glowing eyes (CLEARLY VISIBLE!)
+  for (const side of [-1, 1]) {
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.27 * s, 14, 10), socketMat);
+    socket.scale.set(1.26, 0.70, 0.56);
+    socket.position.set(side * 0.35 * s, 0.86 * s, -0.96 * s);
+    head.add(socket);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.095 * s, 12, 10), eyeMat);
+    eye.scale.set(1.25, 0.82, 0.65);
+    eye.position.set(side * 0.35 * s, 0.86 * s, -1.16 * s);
+    head.add(eye);
+
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.92 * s, 0.54 * s), eyeGlowMat);
+    halo.position.set(side * 0.35 * s, 0.86 * s, -1.24 * s);
+    halo.rotation.y = side * 0.10;
+    head.add(halo);
+  }
+
+  // Tightly grimacing exposed clenched upper teeth (muted dark umber gum crevice, crisp ivory teeth)
+  const upperGum = new THREE.Mesh(new THREE.TorusGeometry(0.42 * s, 0.075 * s, 8, 18, Math.PI), gumMat);
+  upperGum.position.set(0, 0.25 * s, -0.52 * s);
+  upperGum.rotation.x = Math.PI * 0.5;
+  upperGum.rotation.z = Math.PI;
+  head.add(upperGum);
+  for (let i = -4; i <= 4; i++) {
+    const a = (i / 4.2) * (Math.PI * 0.44);
+    const tooth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.078 * s, (Math.abs(i) === 2 ? 0.18 : 0.14) * s, 0.055 * s),
+      toothMat
+    );
+    tooth.position.set(Math.sin(a) * 0.42 * s, 0.16 * s, -0.52 * s - Math.cos(a) * 0.42 * s);
+    tooth.rotation.y = -a;
+    head.add(tooth);
+    addInkHull(tooth, inkMat, 0.010 * s);
+  }
+
+  // Razor-sharp pointed V-shaped gaunt Mandible / Jaw (signature Eren Attack Titan chin!)
+  const jaw = addPivot(head, 'Jaw', 0, 0.22 * s, -0.14 * s);
+  const jawMesh = addLoft(
+    jaw,
+    'Mandible',
+    [
+      { y: -0.78 * s, rx: 0.16 * s, rz: 0.32 * s, oz: -0.60 * s }, // razor-sharp pointed V-chin
+      { y: -0.44 * s, rx: 0.44 * s, rz: 0.56 * s, oz: -0.40 * s },
+      { y: -0.06 * s, rx: 0.62 * s, rz: 0.66 * s, oz: -0.22 * s },
+    ],
+    skinMat,
+    24
+  );
+  jawMesh.castShadow = true;
+  addInkHull(jawMesh, inkMat, 0.032 * s);
+
+  const lowerGum = new THREE.Mesh(new THREE.TorusGeometry(0.39 * s, 0.070 * s, 8, 18, Math.PI), gumMat);
+  lowerGum.position.set(0, -0.02 * s, -0.40 * s);
+  lowerGum.rotation.x = Math.PI * 0.5;
+  lowerGum.rotation.z = Math.PI;
+  jaw.add(lowerGum);
+
+  const mouthCavity = new THREE.Mesh(new THREE.SphereGeometry(0.38 * s, 10, 8), socketMat);
+  mouthCavity.scale.set(1.02, 0.44, 1.06);
+  mouthCavity.position.set(0, 0.04 * s, -0.34 * s);
+  jaw.add(mouthCavity);
+
+  for (let i = -4; i <= 4; i++) {
+    const a = (i / 4.2) * (Math.PI * 0.44);
+    const tooth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.072 * s, (Math.abs(i) === 2 ? 0.16 : 0.13) * s, 0.052 * s),
+      toothMat
+    );
+    tooth.position.set(Math.sin(a) * 0.39 * s, 0.08 * s, -0.40 * s - Math.cos(a) * 0.39 * s);
+    tooth.rotation.y = -a;
+    jaw.add(tooth);
+    addInkHull(tooth, inkMat, 0.010 * s);
+  }
+
+  // === DARK ESPRESSO SHOULDER-LENGTH HAIR (parted forehead bangs NOT covering emerald eyes, pointed ears peeking through!) ===
+  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(1.08 * s, 24, 18), hairMat);
+  hairCrown.scale.set(1.08, 0.90, 1.16);
+  hairCrown.position.set(0, 1.38 * s, 0.10 * s);
+  head.add(hairCrown);
+  addInkHull(hairCrown, inkMat, 0.030 * s);
+
+  // Subtle top chestnut sheen tuft locks on crown matching sunlit hair highlight in reference art
+  for (let h = -2; h <= 2; h++) {
+    const geo = createTaperedStrandGeo(
+      [
+        [h * 0.16 * s, 2.28 * s, 0.06 * s],
+        [h * 0.38 * s, 2.12 * s, -0.34 * s],
+        [h * 0.56 * s, 1.72 * s, -0.82 * s],
+      ],
+      0.16 * s,
+      0.06 * s,
+      8,
+      6
+    );
+    const tuft = new THREE.Mesh(geo, h % 2 === 0 ? hairHighlightMat : hairMat);
+    head.add(tuft);
+  }
+
+  // Parted wispy forehead fringe — cleanly parted above eyes so both emerald eyes burn fiercely!
+  for (let b = 0; b < 8; b++) {
+    const frac = b / 7 - 0.5;
+    const bx = frac * 1.48 * s;
+    const partSign = frac < 0 ? -1 : 1;
+    // Center pair forms thin wispy V-strands down nose bridge; outer locks sweep outside eye sockets!
+    const isOuter = Math.abs(frac) > 0.22;
+    const sweep = partSign * (isOuter ? 0.34 : 0.10) * s;
+    const drop = (isOuter ? 0.72 + (b % 2) * 0.22 : 0.36 + (b % 2) * 0.08) * s;
+    const geo = createTaperedStrandGeo(
+      [
+        [bx * 0.72, 1.82 * s, -0.44 * s],
+        [bx + sweep * 0.35, 1.54 * s, -1.00 * s],
+        [bx + sweep * 0.85, 1.40 * s - drop * 0.52, -1.16 * s],
+        [bx + sweep * 1.25, 1.32 * s - drop, -1.06 * s],
+      ],
+      (isOuter ? 0.17 : 0.095) * s,
+      0.03 * s,
+      10,
+      6
+    );
+    const bang = new THREE.Mesh(geo, b % 3 === 1 ? hairHighlightMat : hairMat);
+    head.add(bang);
+    addInkHull(bang, inkMat, 0.015 * s);
+  }
+
+  // Full layered dark back locks ending at upper traps / shoulder blades
+  const hairBack = addPivot(head, 'HairBack', 0, 1.42 * s, 0.42 * s);
+  for (let i = 0; i < 24; i++) {
+    const frac = i / 23 - 0.5;
+    const x = frac * 1.98 * s;
+    const zBack = Math.cos(frac * 1.8) * 0.64 * s + 0.14 * s;
+    const len = (2.35 + (i % 3) * 0.38 + (1 - Math.abs(frac) * 1.1) * 0.42) * s;
+    const flare = (Math.sin(i * 2.3) * 0.22 + frac * 0.48) * s;
+    const geo = createTaperedStrandGeo(
+      [
+        [x * 0.72, 0.20 * s, zBack * 0.55],
+        [x * 0.94, -len * 0.35, zBack + 0.18 * s],
+        [x * 1.06 + flare * 0.45, -len * 0.74, zBack + 0.36 * s],
+        [x * 1.14 + flare, -len, zBack + 0.46 * s + Math.cos(i) * 0.14 * s],
+      ],
+      0.22 * s,
+      0.05 * s,
+      12,
+      6
+    );
+    const strand = new THREE.Mesh(geo, i % 5 === 0 ? hairHighlightMat : hairMat);
+    strand.castShadow = true;
+    hairBack.add(strand);
+    addInkHull(strand, inkMat, 0.018 * s);
+  }
+
+  // Messy straight shoulder-length face-framing side locks (gapped slightly at temple height so pointed ears peek out!)
+  const hairL = addPivot(head, 'HairL', -0.82 * s, 1.38 * s, -0.32 * s);
+  const hairR = addPivot(head, 'HairR', 0.82 * s, 1.38 * s, -0.32 * s);
+  for (const side of [-1, 1] as const) {
+    const grp = side < 0 ? hairL : hairR;
+    for (let k = 0; k < 8; k++) {
+      const zOff = (-0.64 + k * 0.21) * s;
+      const isFront = k < 4;
+      const len = (isFront ? 2.15 + (k % 2) * 0.28 : 2.55 + (k % 3) * 0.30) * s;
+      const earClearanceZ = !isFront ? 0.32 * s : -0.18 * s;
+      const geo = createTaperedStrandGeo(
+        [
+          [side * -0.12 * s, 0.32 * s, zOff * 0.45],
+          [side * (0.20 + (isFront ? 0.08 : 0.02)) * s, -len * 0.28, zOff * 0.92 + earClearanceZ * 0.65],
+          [side * (0.28 + (isFront ? -0.10 : 0.12)) * s, -len * 0.68, zOff * 0.98 + earClearanceZ],
+          [side * (0.16 + (isFront ? -0.22 : 0.20)) * s, -len, zOff * 1.02 + earClearanceZ],
+        ],
+        (isFront ? 0.15 : 0.19) * s,
+        0.04 * s,
+        11,
+        6
+      );
+      const lock = new THREE.Mesh(geo, k % 3 === 0 ? hairHighlightMat : hairMat);
+      grp.add(lock);
+      addInkHull(lock, inkMat, 0.016 * s);
+    }
+  }
+
+  // === LONG HEROIC ARMS (hanging past hips to mid-thigh with clawed grasping hands!) ===
+  const buildArm = (side: -1 | 1) => {
+    const clavicle = addPivot(chest, side < 0 ? 'ClavicleL' : 'ClavicleR', side * 1.54 * s, 2.04 * s, 0);
+    const shoulder = addPivot(clavicle, side < 0 ? 'ShoulderL' : 'ShoulderR', side * 1.12 * s, -0.06 * s, 0);
+
+    // Sculpted upper arm: wide capped deltoid → lean peaked bicep & horseshoe tricep → clean elbow
+    const upperArmMesh = addLoft(
+      shoulder,
+      side < 0 ? 'UpperArmL' : 'UpperArmR',
+      [
+        { y: -3.28 * s, rx: 0.46 * s, rz: 0.48 * s }, // lean elbow hinge
+        {
+          y: -2.18 * s,
+          rx: 0.62 * s,
+          rz: 0.78 * s,
+          frontScale: 1.22, // lean sculpted bicep peak
+          backScale: 1.18, // crisp tricep cut
+        },
+        {
+          y: -1.10 * s,
+          rx: 0.74 * s,
+          rz: 0.80 * s,
+          frontScale: 1.14,
+          backScale: 1.14,
+        },
+        { y: 0.08 * s, rx: 0.96 * s, rz: 0.88 * s }, // capped rounded deltoid dome
+        { y: 0.74 * s, rx: 0.62 * s, rz: 0.62 * s },
+      ],
+      skinMat,
+      30
+    );
+    upperArmMesh.castShadow = true;
+    addInkHull(upperArmMesh, inkMat, inkMed);
+
+    // Crisp dark deltoid separation line & bicep vein crease
+    addContourLine(
+      shoulder,
+      [
+        [side * 0.28 * s, 0.36 * s, -0.78 * s],
+        [side * 0.78 * s, -0.52 * s, -0.44 * s],
+        [side * 0.56 * s, -1.04 * s, 0.26 * s],
+      ],
+      0.032 * s,
+      0.022 * s,
+      lineInkMat,
+      8
+    );
+    addContourLine(
+      shoulder,
+      [
+        [side * -0.10 * s, -0.96 * s, -0.74 * s],
+        [side * -0.04 * s, -2.06 * s, -0.88 * s],
+        [side * 0.08 * s, -3.02 * s, -0.46 * s],
+      ],
+      0.026 * s,
+      0.018 * s,
+      lineInkMat,
+      8
+    );
+
+    const elbow = addPivot(shoulder, side < 0 ? 'ElbowL' : 'ElbowR', 0, -3.28 * s, 0);
+
+    // Long sinewy forearm (thick upper brachioradialis tapering to slender wrist)
+    const forearmMesh = addLoft(
+      elbow,
+      side < 0 ? 'ForearmL' : 'ForearmR',
+      [
+        { y: -3.06 * s, rx: 0.36 * s, rz: 0.30 * s }, // slender wrist
+        { y: -1.92 * s, rx: 0.49 * s, rz: 0.46 * s, shapeMod: (th) => 1 + 0.06 * Math.cos(th * 4) },
+        { y: -0.70 * s, rx: 0.66 * s, rz: 0.60 * s, frontScale: 1.10 },
+        { y: 0.16 * s, rx: 0.48 * s, rz: 0.48 * s },
+      ],
+      skinMat,
+      28
+    );
+    forearmMesh.castShadow = true;
+    addInkHull(forearmMesh, inkMat, inkThin);
+
+    // Bold inked forearm tendon crease
+    addContourLine(
+      elbow,
+      [
+        [side * 0.28 * s, -0.42 * s, -0.58 * s],
+        [side * 0.14 * s, -1.68 * s, -0.46 * s],
+        [side * 0.04 * s, -2.86 * s, -0.28 * s],
+      ],
+      0.026 * s,
+      0.016 * s,
+      lineInkMat,
+      8
+    );
+
+    const wrist = addPivot(elbow, side < 0 ? 'WristL' : 'WristR', 0, -3.12 * s, -0.02 * s);
+
+    // Tapered sculpted palm + 5 articulated predatory curled clawed fingers!
+    const palm = addLoft(
+      wrist,
+      side < 0 ? 'PalmL' : 'PalmR',
+      [
+        { y: -0.82 * s, rx: 0.40 * s, rz: 0.17 * s },
+        { y: -0.34 * s, rx: 0.36 * s, rz: 0.19 * s },
+        { y: 0.08 * s, rx: 0.30 * s, rz: 0.20 * s },
+      ],
+      skinMat,
+      16
+    );
+    palm.castShadow = true;
+    addInkHull(palm, inkMat, 0.024 * s);
+
+    for (let f = 0; f < 4; f++) {
+      const fx = (-0.27 + f * 0.18) * s;
+      const fLen = (f === 1 || f === 2 ? 0.56 : 0.48) * s;
+      // Proximal finger joint angled outward-down
+      const seg1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.068 * s, fLen * 0.52, 4, 8), skinMat);
+      seg1.position.set(fx, -0.94 * s, -0.08 * s);
+      seg1.rotation.set(0.45, 0, (f - 1.5) * -0.08);
+      wrist.add(seg1);
+      addInkHull(seg1, inkMat, 0.016 * s);
+
+      // Distal clawed tip curled sharply inward (iconic Eren grasping claw silhouette!)
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.064 * s, fLen * 0.62, 6), skinMat);
+      claw.position.set(fx * 0.92, -1.24 * s, -0.26 * s);
+      claw.rotation.set(2.05, 0, 0);
+      wrist.add(claw);
+      addInkHull(claw, inkMat, 0.014 * s);
+    }
+    // Opposable clawed thumb curled opposite the fingers
+    const thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.078 * s, 0.38 * s, 4, 8), skinMat);
+    thumbBase.position.set(side * -0.34 * s, -0.58 * s, -0.18 * s);
+    thumbBase.rotation.set(0.55, 0, side * 0.65);
+    wrist.add(thumbBase);
+    addInkHull(thumbBase, inkMat, 0.016 * s);
+    const thumbClaw = new THREE.Mesh(new THREE.ConeGeometry(0.064 * s, 0.30 * s, 6), skinMat);
+    thumbClaw.position.set(side * -0.44 * s, -0.84 * s, -0.32 * s);
+    thumbClaw.rotation.set(1.75, 0, side * -0.38);
+    wrist.add(thumbClaw);
+    addInkHull(thumbClaw, inkMat, 0.014 * s);
+
+    // Multi-shard faceted crystal hardening gauntlet attached cleanly across forearm → knuckles
+    const crystal = createHardeningGauntlet(s, crystalMat);
+    crystal.position.set(0, -2.55 * s, -0.02 * s);
+    elbow.add(crystal);
+
+    return { clavicle, shoulder, elbow, wrist, crystal };
+  };
+
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
+
+  // === LONG LEAN HEROIC LEGS (seamless pelvis-thigh blend, teardrop quads, diamond calves, arched bare toes) ===
+  const buildLeg = (side: -1 | 1) => {
+    const hip = addPivot(hips, side < 0 ? 'HipL' : 'HipR', side * 0.86 * s, -0.14 * s, 0);
+
+    const thighMesh = addLoft(
+      hip,
+      side < 0 ? 'ThighL' : 'ThighR',
+      [
+        { y: -3.96 * s, rx: 0.60 * s, rz: 0.66 * s }, // lean knee base
+        { y: -2.62 * s, rx: 0.84 * s, rz: 0.90 * s, frontScale: 1.18, backScale: 1.10 },
+        { y: -1.12 * s, rx: 1.06 * s, rz: 1.08 * s, frontScale: 1.16, backScale: 1.14 },
+        { y: 0.28 * s, rx: 1.00 * s, rz: 0.98 * s }, // fuses seamlessly inside pelvis
+      ],
+      skinMat,
+      32
+    );
+    thighMesh.castShadow = true;
+    addInkHull(thighMesh, inkMat, inkMed);
+
+    // Crisp teardrop quadriceps contour line on thigh front
+    addContourLine(
+      hip,
+      [
+        [side * -0.18 * s, -0.68 * s, -1.04 * s],
+        [side * -0.22 * s, -2.18 * s, -0.96 * s],
+        [side * -0.16 * s, -3.52 * s, -0.62 * s],
+      ],
+      0.032 * s,
+      0.020 * s,
+      lineInkMat,
+      8
+    );
+
+    const knee = addPivot(hip, side < 0 ? 'KneeL' : 'KneeR', 0, -3.96 * s, 0);
+
+    // Sculpted angular patella kneecap
+    const kneecap = new THREE.Mesh(new THREE.SphereGeometry(0.40 * s, 12, 10), skinMat);
+    kneecap.scale.set(0.95, 1.08, 0.56);
+    kneecap.position.set(0, -0.02 * s, -0.56 * s);
+    knee.add(kneecap);
+    addInkHull(kneecap, inkMat, 0.022 * s);
+
+    // Slim muscular diamond calves sweeping down to lean ankles
+    const shinMesh = addLoft(
+      knee,
+      side < 0 ? 'ShinL' : 'ShinR',
+      [
+        { y: -3.38 * s, rx: 0.36 * s, rz: 0.44 * s }, // slender ankle
+        { y: -2.28 * s, rx: 0.46 * s, rz: 0.54 * s, backScale: 1.14 }, // Achilles taper
+        {
+          y: -1.16 * s,
+          rx: 0.72 * s,
+          rz: 0.80 * s,
+          backScale: 1.38, // sharp high gastrocnemius calf peak
+          shapeMod: (th) => (Math.sin(th) > 0.25 ? 1 - 0.08 * Math.pow(Math.sin(th), 6) : 1),
+        },
+        { y: 0.14 * s, rx: 0.60 * s, rz: 0.64 * s },
+      ],
+      skinMat,
+      28
+    );
+    shinMesh.castShadow = true;
+    addInkHull(shinMesh, inkMat, inkThin);
+
+    // Crisp inked anterior shin/calf muscle split line
+    addContourLine(
+      knee,
+      [
+        [side * 0.12 * s, -0.32 * s, -0.62 * s],
+        [side * 0.18 * s, -1.48 * s, -0.66 * s],
+        [side * 0.08 * s, -3.12 * s, -0.44 * s],
+      ],
+      0.026 * s,
+      0.016 * s,
+      lineInkMat,
+      8
+    );
+
+    const ankle = addPivot(knee, side < 0 ? 'AnkleL' : 'AnkleR', 0, -3.38 * s, 0);
+
+    // Bare arched Titan foot angled slightly outward + 5 distinct sculpted toes
+    const footBody = addLoft(
+      ankle,
+      side < 0 ? 'FootL' : 'FootR',
+      [
+        { y: -0.38 * s, rx: 0.46 * s, rz: 0.90 * s, oz: -0.46 * s },
+        { y: -0.14 * s, rx: 0.40 * s, rz: 0.76 * s, oz: -0.34 * s },
+        { y: 0.08 * s, rx: 0.34 * s, rz: 0.42 * s, oz: -0.02 * s },
+      ],
+      skinMat,
+      20
+    );
+    footBody.castShadow = true;
+    footBody.rotation.y = side * -0.14;
+    addInkHull(footBody, inkMat, 0.024 * s);
+
+    for (let t = 0; t < 5; t++) {
+      const tx = side * (-0.28 + t * 0.145) * s;
+      const toeLen = (0.34 - t * 0.032) * s;
+      const toe = new THREE.Mesh(new THREE.CapsuleGeometry((0.072 - t * 0.007) * s, toeLen, 3, 6), skinMat);
+      toe.position.set(tx, -0.29 * s, -1.32 * s + t * 0.042 * s);
+      toe.rotation.set(Math.PI * 0.5, 0, side * 0.12);
+      ankle.add(toe);
+      addInkHull(toe, inkMat, 0.014 * s);
+    }
+
+    return { hip, knee, ankle };
+  };
+
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  return {
+    root,
+    hips,
+    torso,
+    chest,
+    neck,
+    head,
+    jaw,
+    hairBack,
+    hairL,
+    hairR,
+    lClavicle: leftArm.clavicle,
+    lShoulder: leftArm.shoulder,
+    lElbow: leftArm.elbow,
+    lWrist: leftArm.wrist,
+    lFistCrystal: leftArm.crystal,
+    rClavicle: rightArm.clavicle,
+    rShoulder: rightArm.shoulder,
+    rElbow: rightArm.elbow,
+    rWrist: rightArm.wrist,
+    rFistCrystal: rightArm.crystal,
+    lHip: leftLeg.hip,
+    lKnee: leftLeg.knee,
+    lAnkle: leftLeg.ankle,
+    rHip: rightLeg.hip,
+    rKnee: rightLeg.knee,
+    rAnkle: rightLeg.ankle,
+    skinMat,
+    muscleMat,
+    crystalMat,
+    eyeMat,
+    eyeGlowMat,
+    hipsBaseY,
+  };
+}
+
+export interface AttackTitanAnimParams {
+  time: number;
+  speed: number;
+  sprinting: boolean;
+  skill: 'NONE' | 'PUNCH_1' | 'PUNCH_2' | 'PUNCH_3' | 'HARDENED_SMASH' | 'WAR_CRY' | 'EJECT' | 'ROAR';
+  skillProgress: number; // 0..1 normalized playback for multi-phase keyframed animations
+  hardeningGlow: number;
+  dt: number;
+}
+
+function easeOutCubic(x: number): number {
+  const t = clamp(x, 0, 1);
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutQuad(x: number): number {
+  const t = clamp(x, 0, 1);
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+function sampleKeyframes(t: number, keys: number[], vals: number[]): number {
+  if (t <= keys[0]) return vals[0];
+  const last = keys.length - 1;
+  if (t >= keys[last]) return vals[last];
+  for (let i = 0; i < last; i++) {
+    if (t >= keys[i] && t <= keys[i + 1]) {
+      const u = easeInOutQuad((t - keys[i]) / Math.max(0.0001, keys[i + 1] - keys[i]));
+      return lerp(vals[i], vals[i + 1], u);
+    }
+  }
+  return vals[last];
+}
+
+export function updateAttackTitanAnimation(rig: AttackTitanJoints, p: AttackTitanAnimParams): void {
+  const blend = clamp(1 - Math.exp(-16 * p.dt), 0.14, 1);
+  const walking = p.speed > 0.8;
+  const gaitFreq = p.sprinting ? 8.8 : 5.4;
+  const g = p.time * gaitFreq;
+  const s = Math.sin(g);
+  const c = Math.cos(g);
+  const tp = clamp(p.skillProgress, 0, 1);
+
+  // Restrained amber crack glow idle (keeps faithful sandy golden-tan ochre tone); surges during roar/hardening
+  const hGlow = clamp(p.hardeningGlow, 0, 1);
+  const roaring = p.skill === 'ROAR' || p.skill === 'WAR_CRY';
+  rig.skinMat.emissiveIntensity = 0.08 + Math.sin(p.time * 4.2) * 0.05 + (roaring ? 0.34 : 0) + hGlow * 0.28;
+  rig.eyeGlowMat.opacity = 0.78 + Math.sin(p.time * 7.2) * 0.14 + (roaring ? 0.22 : 0) + hGlow * 0.18;
+  rig.crystalMat.opacity = hGlow * 0.88;
+  rig.crystalMat.emissiveIntensity = 1.6 + hGlow * 2.8;
+  rig.lFistCrystal.visible = hGlow > 0.04;
+  rig.rFistCrystal.visible = hGlow > 0.04;
+
+  // Reset ankles & clavicles smoothly inside skill branches
+  const snapJoint = (j: THREE.Group, rx: number, ry: number, rz: number, alpha = 0.88) =>
+    setJointDeg(j, rx, ry, rz, alpha);
+
+  if (p.skill === 'ROAR' || p.skill === 'WAR_CRY') {
+    const u = p.skill === 'ROAR' ? clamp(Math.sin(p.time * 2.2) * 0.5 + 0.5, 0.25, 0.78) : tp;
+    const keys = [0, 0.18, 0.32, 0.78, 1];
+    const chestRx = sampleKeyframes(u, keys, [-18, -22, 24, 20, -4]);
+    const headRx = sampleKeyframes(u, keys, [-14, -18, 34, 30, 0]);
+    const jawRx = sampleKeyframes(u, keys, [-10, -18, -56, -52, -10]);
+    const tremble = u > 0.22 && u < 0.82 ? Math.sin(p.time * 42) * 3.5 : 0;
+    snapJoint(rig.torso, chestRx * 0.55, 0, tremble * 0.4, blend);
+    snapJoint(rig.chest, chestRx * 0.75, 0, 0, blend);
+    snapJoint(rig.neck, headRx * 0.35, 0, 0, blend);
+    snapJoint(rig.head, headRx * 0.75, tremble, 0, blend);
+    snapJoint(rig.jaw, jawRx, 0, 0, blend);
+    snapJoint(rig.hairBack, -26 - Math.abs(tremble) * 3, 0, tremble * 1.4, blend);
+    snapJoint(rig.hairL, -16, 0, -14 - Math.abs(tremble) * 2, blend);
+    snapJoint(rig.hairR, -16, 0, 14 + Math.abs(tremble) * 2, blend);
+    snapJoint(rig.lClavicle, 0, 18, 0, blend);
+    snapJoint(rig.rClavicle, 0, -18, 0, blend);
+    snapJoint(rig.lShoulder, sampleKeyframes(u, keys, [38, 44, -46, -40, 10]), 0, sampleKeyframes(u, keys, [-22, -26, -54, -48, -16]), blend);
+    snapJoint(rig.lElbow, sampleKeyframes(u, keys, [82, 88, 48, 52, 28]), 0, 0, blend);
+    snapJoint(rig.rShoulder, sampleKeyframes(u, keys, [38, 44, -46, -40, 10]), 0, sampleKeyframes(u, keys, [22, 26, 54, 48, 16]), blend);
+    snapJoint(rig.rElbow, sampleKeyframes(u, keys, [82, 88, 48, 52, 28]), 0, 0, blend);
+    snapJoint(rig.lHip, 12, 0, -10, blend);
+    snapJoint(rig.rHip, 8, 0, 10, blend);
+    snapJoint(rig.lKnee, -26, 0, 0, blend);
+    snapJoint(rig.rKnee, -22, 0, 0, blend);
+    snapJoint(rig.lAnkle, 14, 0, 0, blend);
+    snapJoint(rig.rAnkle, 14, 0, 0, blend);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * sampleKeyframes(u, keys, [0.92, 0.86, 0.96, 0.95, 1.0]), blend);
+    rig.hips.position.z = lerp(rig.hips.position.z, 0, blend);
+    return;
+  }
+
+  if (p.skill === 'PUNCH_1') {
+    const k = [0, 0.24, 0.36, 0.56, 1.0];
+    snapJoint(rig.torso, sampleKeyframes(tp, k, [0, 8, -18, -14, -2]), sampleKeyframes(tp, k, [0, -34, 42, 32, 0]), 0, 0.86);
+    snapJoint(rig.chest, sampleKeyframes(tp, k, [0, 6, -14, -10, 0]), sampleKeyframes(tp, k, [0, -24, 34, 24, 0]), 0, 0.88);
+    snapJoint(rig.head, sampleKeyframes(tp, k, [0, 6, 18, 12, 2]), sampleKeyframes(tp, k, [0, 32, -46, -34, 0]), 0, 0.88);
+    snapJoint(rig.jaw, sampleKeyframes(tp, k, [-8, -22, -44, -36, -8]), 0, 0, 0.9);
+    snapJoint(rig.hairBack, sampleKeyframes(tp, k, [-12, -20, -34, -26, -10]), sampleKeyframes(tp, k, [0, 18, -28, -18, 0]), 0, 0.85);
+    snapJoint(rig.hairL, -10, 0, sampleKeyframes(tp, k, [-6, -12, -22, -14, -4]), 0.85);
+    snapJoint(rig.hairR, -10, 0, sampleKeyframes(tp, k, [6, 12, 22, 14, 4]), 0.85);
+    snapJoint(rig.rClavicle, 0, sampleKeyframes(tp, k, [0, -18, 28, 22, 0]), 0, 0.9);
+    snapJoint(rig.rShoulder, sampleKeyframes(tp, k, [14, -38, 102, 92, 14]), 0, sampleKeyframes(tp, k, [16, 26, 8, 12, 16]), 0.92);
+    snapJoint(rig.rElbow, sampleKeyframes(tp, k, [36, 98, 8, 18, 34]), 0, 0, 0.92);
+    snapJoint(rig.rWrist, 0, sampleKeyframes(tp, k, [0, 0, -90, -70, 0]), 0, 0.92);
+    snapJoint(rig.lClavicle, 0, 10, 0, 0.85);
+    snapJoint(rig.lShoulder, sampleKeyframes(tp, k, [18, 52, -26, -16, 14]), 0, sampleKeyframes(tp, k, [-16, -24, -36, -28, -16]), 0.88);
+    snapJoint(rig.lElbow, sampleKeyframes(tp, k, [36, 78, 92, 82, 34]), 0, 0, 0.88);
+    snapJoint(rig.lHip, sampleKeyframes(tp, k, [0, 24, 34, 24, 2]), 0, -6, 0.84);
+    snapJoint(rig.lKnee, sampleKeyframes(tp, k, [-10, -28, -38, -28, -8]), 0, 0, 0.84);
+    snapJoint(rig.rHip, sampleKeyframes(tp, k, [0, -16, -32, -22, -2]), 0, 6, 0.84);
+    snapJoint(rig.rKnee, sampleKeyframes(tp, k, [-10, -18, -14, -18, -8]), 0, 0, 0.84);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * sampleKeyframes(tp, k, [1, 0.90, 0.84, 0.88, 1]), 0.86);
+    rig.hips.position.z = lerp(rig.hips.position.z, sampleKeyframes(tp, k, [0, 0.8 * (rig.hipsBaseY / 7.86), -1.4 * (rig.hipsBaseY / 7.86), -0.9 * (rig.hipsBaseY / 7.86), 0]), 0.86);
+    return;
+  }
+
+  if (p.skill === 'PUNCH_2') {
+    const k = [0, 0.28, 0.40, 0.64, 1.0];
+    snapJoint(rig.torso, sampleKeyframes(tp, k, [-6, -24, 14, 10, -2]), sampleKeyframes(tp, k, [0, 32, -38, -26, 0]), sampleKeyframes(tp, k, [0, -10, 12, 8, 0]), 0.86);
+    snapJoint(rig.chest, sampleKeyframes(tp, k, [-4, -18, 16, 12, 0]), sampleKeyframes(tp, k, [0, 26, -32, -20, 0]), 0, 0.88);
+    snapJoint(rig.head, sampleKeyframes(tp, k, [0, 22, 24, 14, 0]), sampleKeyframes(tp, k, [0, -28, 34, 24, 0]), 0, 0.88);
+    snapJoint(rig.jaw, sampleKeyframes(tp, k, [-8, -20, -52, -38, -8]), 0, 0, 0.9);
+    snapJoint(rig.hairBack, sampleKeyframes(tp, k, [-10, -22, -38, -24, -10]), 0, sampleKeyframes(tp, k, [0, 14, -18, -10, 0]), 0.85);
+    snapJoint(rig.lClavicle, 0, sampleKeyframes(tp, k, [0, 12, -24, -16, 0]), 0, 0.9);
+    snapJoint(rig.lShoulder, sampleKeyframes(tp, k, [16, -42, 134, 118, 16]), 0, sampleKeyframes(tp, k, [-16, -26, -10, -16, -16]), 0.92);
+    snapJoint(rig.lElbow, sampleKeyframes(tp, k, [34, 104, 22, 34, 32]), 0, 0, 0.92);
+    snapJoint(rig.rShoulder, sampleKeyframes(tp, k, [18, 42, -34, -22, 16]), 0, sampleKeyframes(tp, k, [16, 22, 36, 24, 16]), 0.88);
+    snapJoint(rig.rElbow, sampleKeyframes(tp, k, [34, 68, 90, 74, 34]), 0, 0, 0.88);
+    snapJoint(rig.rHip, sampleKeyframes(tp, k, [0, 26, 8, 6, 0]), 0, 6, 0.86);
+    snapJoint(rig.rKnee, sampleKeyframes(tp, k, [-10, -48, -12, -14, -8]), 0, 0, 0.86);
+    snapJoint(rig.lHip, sampleKeyframes(tp, k, [0, 18, -12, -8, 0]), 0, -6, 0.86);
+    snapJoint(rig.lKnee, sampleKeyframes(tp, k, [-10, -44, -8, -12, -8]), 0, 0, 0.86);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * sampleKeyframes(tp, k, [1, 0.78, 1.04, 0.98, 1]), 0.88);
+    rig.hips.position.z = lerp(rig.hips.position.z, sampleKeyframes(tp, k, [0, 0.4, -1.2, -0.7, 0]), 0.86);
+    return;
+  }
+
+  if (p.skill === 'PUNCH_3' || p.skill === 'HARDENED_SMASH') {
+    const isHard = p.skill === 'HARDENED_SMASH';
+    const k = [0, 0.30, 0.46, 0.72, 1.0];
+    const shake = tp > 0.44 && tp < 0.72 ? Math.sin(p.time * 52) * 3.8 : 0;
+    snapJoint(rig.torso, sampleKeyframes(tp, k, [-6, 26, -34, -28, -2]), 0, shake * 0.4, 0.88);
+    snapJoint(rig.chest, sampleKeyframes(tp, k, [-4, 22, -26, -20, 0]), 0, shake * 0.5, 0.9);
+    snapJoint(rig.head, sampleKeyframes(tp, k, [0, 26, 28, 22, 0]), shake, 0, 0.9);
+    snapJoint(rig.jaw, sampleKeyframes(tp, k, [-8, -48, -56, -44, -8]), 0, 0, 0.92);
+    snapJoint(rig.hairBack, sampleKeyframes(tp, k, [-12, -32, 8, -8, -10]), 0, shake * 1.6, 0.86);
+    snapJoint(rig.hairL, sampleKeyframes(tp, k, [-8, -18, 12, 4, -6]), 0, -12, 0.86);
+    snapJoint(rig.hairR, sampleKeyframes(tp, k, [-8, -18, 12, 4, -6]), 0, 12, 0.86);
+    snapJoint(rig.lClavicle, 0, sampleKeyframes(tp, k, [0, -10, 22, 18, 0]), 0, 0.9);
+    snapJoint(rig.rClavicle, 0, sampleKeyframes(tp, k, [0, 10, -22, -18, 0]), 0, 0.9);
+    snapJoint(rig.lShoulder, sampleKeyframes(tp, k, [16, 152, 58, 62, 16]), 0, sampleKeyframes(tp, k, [-16, -26, -14, -18, -16]), 0.92);
+    snapJoint(rig.lElbow, sampleKeyframes(tp, k, [32, 34, 14, 18, 30]), 0, 0, 0.92);
+    snapJoint(rig.rShoulder, sampleKeyframes(tp, k, [16, 152, 58, 62, 16]), 0, sampleKeyframes(tp, k, [16, 26, 14, 18, 16]), 0.92);
+    snapJoint(rig.rElbow, sampleKeyframes(tp, k, [32, 34, 14, 18, 30]), 0, 0, 0.92);
+    snapJoint(rig.lHip, sampleKeyframes(tp, k, [0, -8, 42, 36, 2]), 0, -10, 0.88);
+    snapJoint(rig.lKnee, sampleKeyframes(tp, k, [-10, -14, -62, -52, -8]), 0, 0, 0.88);
+    snapJoint(rig.rHip, sampleKeyframes(tp, k, [0, -8, 42, 36, 2]), 0, 10, 0.88);
+    snapJoint(rig.rKnee, sampleKeyframes(tp, k, [-10, -14, -62, -52, -8]), 0, 0, 0.88);
+    snapJoint(rig.lAnkle, sampleKeyframes(tp, k, [4, 6, 22, 18, 4]), 0, 0, 0.86);
+    snapJoint(rig.rAnkle, sampleKeyframes(tp, k, [4, 6, 22, 18, 4]), 0, 0, 0.86);
+    const slamDip = isHard ? 0.68 : 0.72;
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY * sampleKeyframes(tp, k, [1, 1.05, slamDip, slamDip + 0.04, 1]), 0.9);
+    rig.hips.position.z = lerp(rig.hips.position.z, sampleKeyframes(tp, k, [0, 0.6, isHard ? -2.2 : -1.5, -1.2, 0]), 0.88);
+    return;
+  }
+
+  // Locomotion & Idle — iconic lean tall Attack Titan stance from reference art
+  if (walking) {
+    const amp = p.sprinting ? 1.24 : 0.82;
+    const bounce = Math.abs(s) * 0.56 * amp;
+    setJointDeg(rig.torso, -12 * amp, -s * 10 * amp, s * 3.5, blend);
+    setJointDeg(rig.chest, -8 * amp, s * 12 * amp, c * 3.5, blend);
+    setJointDeg(rig.neck, 10 * amp, 0, 0, blend);
+    setJointDeg(rig.head, 16 * amp, -s * 8, 0, blend);
+    setJointDeg(rig.jaw, -12 - Math.abs(s) * 18, 0, 0, blend);
+    setJointDeg(rig.hairBack, -28 - Math.abs(s) * 16, 0, s * 8, blend);
+    setJointDeg(rig.hairL, -14, 0, -10 + c * 6, blend);
+    setJointDeg(rig.hairR, -14, 0, 10 - c * 6, blend);
+    setJointDeg(rig.lClavicle, 0, s * 8, 0, blend);
+    setJointDeg(rig.rClavicle, 0, -s * 8, 0, blend);
+    setJointDeg(rig.lShoulder, -s * 38 * amp + 14, 0, -16, blend);
+    setJointDeg(rig.lElbow, 46 + Math.max(0, s) * 30, 0, 0, blend);
+    setJointDeg(rig.rShoulder, s * 38 * amp + 14, 0, 16, blend);
+    setJointDeg(rig.rElbow, 46 + Math.max(0, -s) * 30, 0, 0, blend);
+    setJointDeg(rig.lHip, s * 42 * amp, 0, -3, blend);
+    setJointDeg(rig.lKnee, -Math.max(0, -s) * 58 * amp - 6, 0, 0, blend);
+    setJointDeg(rig.lAnkle, Math.max(0, -s) * 18 * amp, 0, 0, blend);
+    setJointDeg(rig.rHip, -s * 42 * amp, 0, 3, blend);
+    setJointDeg(rig.rKnee, -Math.max(0, s) * 58 * amp - 6, 0, 0, blend);
+    setJointDeg(rig.rAnkle, Math.max(0, s) * 18 * amp, 0, 0, blend);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY - 0.18 * amp + bounce, blend);
+    rig.hips.position.z = lerp(rig.hips.position.z, 0, blend);
+  } else {
+    // Classic Eren Attack Titan menacing upright-bow standing pose matching /public/assets/aistudio/image_51f18a59.png
+    const br = Math.sin(p.time * 2.0);
+    setJointDeg(rig.torso, -2 - br * 1.4, 0, 0, blend);
+    setJointDeg(rig.chest, -2 - br * 1.8, 0, 0, blend);
+    setJointDeg(rig.neck, 4, 0, 0, blend);
+    setJointDeg(rig.head, -4 + br * 1.2, Math.sin(p.time * 0.7) * 4, 0, blend);
+    setJointDeg(rig.jaw, -4 - Math.abs(br) * 3, 0, 0, blend); // tight clenched snarl
+    setJointDeg(rig.hairBack, -6 - br * 3, 0, 0, blend);
+    setJointDeg(rig.hairL, -2, 0, -3 - br * 1.5, blend);
+    setJointDeg(rig.hairR, -2, 0, 3 + br * 1.5, blend);
+    setJointDeg(rig.lClavicle, 0, 2, -2, blend);
+    setJointDeg(rig.rClavicle, 0, -2, 2, blend);
+    // Long clawed arms bowed slightly outward from ribs hanging straight past hips to mid-thigh
+    setJointDeg(rig.lShoulder, 4 + br * 2.0, 0, -14, blend);
+    setJointDeg(rig.lElbow, 18 + br * 1.5, 0, 12, blend);
+    setJointDeg(rig.rShoulder, 4 + br * 2.0, 0, 14, blend);
+    setJointDeg(rig.rElbow, 18 + br * 1.5, 0, -12, blend);
+    setJointDeg(rig.lWrist, 4, 0, 12, blend);
+    setJointDeg(rig.rWrist, 4, 0, -12, blend);
+    setJointDeg(rig.lHip, 2, 0, -3.5, blend);
+    setJointDeg(rig.lKnee, -4, 0, 0, blend);
+    setJointDeg(rig.lAnkle, 2, 0, 0, blend);
+    setJointDeg(rig.rHip, 2, 0, 3.5, blend);
+    setJointDeg(rig.rKnee, -4, 0, 0, blend);
+    setJointDeg(rig.rAnkle, 2, 0, 0, blend);
+    rig.hips.position.y = lerp(rig.hips.position.y, rig.hipsBaseY + br * 0.12, blend);
+    rig.hips.position.z = lerp(rig.hips.position.z, 0, blend);
   }
 }

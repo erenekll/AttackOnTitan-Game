@@ -62,6 +62,12 @@ var _right_leg_cut: bool = false
 var _active_wounds: Array[Dictionary] = []
 var _blood_particles: CPUParticles3D
 var _wound_steam_timer: float = 0.0
+var _hit_react_timer: float = 0.0
+var _hit_react_dir: Vector3 = Vector3.ZERO
+var _dissolve_progress: float = 0.0
+var _is_dissolving: bool = false
+var _knockback_vel: Vector3 = Vector3.ZERO
+const MAX_WOUND_DECALS: int = 28
 
 
 func _ready() -> void:
@@ -301,10 +307,20 @@ func _apply_bone_delta(slot: String, euler_deg: Vector3, blend: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_defeated:
+		if _is_dissolving:
+			_dissolve_progress = minf(1.0, _dissolve_progress + delta * 0.65)
+			visuals.scale = Vector3.ONE * maxf(0.1, 1.0 - _dissolve_progress * 0.16)
+			if _dissolve_progress >= 1.0:
+				_is_dissolving = false
+				visuals.visible = false
+				visuals.scale = Vector3.ONE
 		_respawn_timer -= delta
 		if _respawn_timer <= 0.0:
 			_respawn()
 		return
+
+	if _hit_react_timer > 0.0:
+		_hit_react_timer = maxf(0.0, _hit_react_timer - delta)
 
 	if _stagger_timer > 0.0:
 		_stagger_timer = maxf(0.0, _stagger_timer - delta)
@@ -313,7 +329,7 @@ func _physics_process(delta: float) -> void:
 			_left_leg_cut = false
 			_right_leg_cut = false
 
-	# Yara izi yenileme ve buharlama
+	# Yara izi yenileme, shader soluklaşması ve buharlama
 	if not _active_wounds.is_empty():
 		var next_wounds: Array[Dictionary] = []
 		for entry in _active_wounds:
@@ -325,10 +341,12 @@ func _physics_process(delta: float) -> void:
 					mesh.queue_free()
 			else:
 				if mesh != null and is_instance_valid(mesh):
-					mesh.scale = Vector3(maxf(0.15, 1.0 - frac * 0.72), maxf(0.12, 1.0 - frac * 0.85), 1.0)
-					var mat: StandardMaterial3D = mesh.material_override as StandardMaterial3D
-					if mat != null:
-						mat.albedo_color.a = (1.0 - frac * frac) * 0.94
+					mesh.scale = Vector3(maxf(0.25, 1.0 - frac * 0.58), maxf(0.22, 1.0 - frac * 0.72), 1.0)
+					var fade_val: float = clampf((1.0 - frac * frac) * 0.96, 0.0, 1.0)
+					if mesh.material_override is ShaderMaterial:
+						(mesh.material_override as ShaderMaterial).set_shader_parameter("fade", fade_val)
+					elif mesh.material_override is StandardMaterial3D:
+						(mesh.material_override as StandardMaterial3D).albedo_color.a = fade_val
 				next_wounds.append(entry)
 		_active_wounds = next_wounds
 		_wound_steam_timer += delta
@@ -341,7 +359,13 @@ func _physics_process(delta: float) -> void:
 	_player = _find_nearest_player()
 	var walking: bool = false
 
-	if _player != null and not is_staggered:
+	if _knockback_vel.length_squared() > 0.08:
+		velocity.x = _knockback_vel.x
+		velocity.z = _knockback_vel.z
+		velocity.y = 0.0
+		_knockback_vel = _knockback_vel.move_toward(Vector3.ZERO, 26.0 * delta)
+		move_and_slide()
+	elif _player != null and not is_staggered:
 		var to_player: Vector3 = _player.global_position - global_position
 		var dist: float = Vector2(to_player.x, to_player.z).length()
 		var stop_dist: float = maxf(2.6, height_meters * 0.36)
@@ -571,6 +595,18 @@ func _update_proc_rig_animation(walking: bool, delta: float) -> void:
 			if hips_node != null:
 				hips_node.position.y = lerpf(hips_node.position.y, _proc_hips_base_y + absf(s) * 0.30 * bounce_scale, blend)
 
+	if _hit_react_timer > 0.0:
+		var recoil_w: float = clampf(_hit_react_timer / 0.36, 0.0, 1.0)
+		var recoil_blend: float = clampf(recoil_w * 0.45, 0.0, 0.45)
+		var torso_node: Node3D = _proc_rig_joints.get("torso") as Node3D
+		var head_node: Node3D = _proc_rig_joints.get("head") as Node3D
+		if torso_node != null:
+			torso_node.rotation.z += deg_to_rad(-_hit_react_dir.x * 16.0 * recoil_blend)
+			torso_node.rotation.x += deg_to_rad(_hit_react_dir.y * 12.0 * recoil_blend)
+		if head_node != null:
+			head_node.rotation.z += deg_to_rad(-_hit_react_dir.x * 20.0 * recoil_blend)
+			head_node.rotation.y += deg_to_rad(_hit_react_dir.x * 14.0 * recoil_blend)
+
 
 func _update_custom_titan_animation(walking: bool, delta: float) -> void:
 	var has_active_embedded: bool = false
@@ -707,8 +743,16 @@ func _find_nearest_player() -> Node3D:
 
 
 func defeat(impact_speed: float) -> void:
+	defeat_directional(impact_speed, Vector3(1.0, 0.3, 0.0).normalized(), Vector3.BACK)
+
+
+func defeat_directional(impact_speed: float, blade_tangent: Vector3, hit_normal: Vector3) -> void:
 	if is_defeated:
 		return
+	var nape_pivot: Node3D = _proc_rig_joints.get("neck", _proc_rig_joints.get("torso")) as Node3D
+	if nape_pivot != null:
+		_attach_slash_wound_directional(nape_pivot, "nape", -24.0, blade_tangent, hit_normal, true)
+		_emit_blood_burst(nape_pivot.global_position)
 	apply_synced_defeat(impact_speed)
 	NetworkManager.report_titan_kill(name, impact_speed)
 	var local_player: Node = _find_local_player()
@@ -721,8 +765,14 @@ func apply_synced_defeat(_impact_speed: float) -> void:
 		return
 	is_defeated = true
 	_respawn_timer = respawn_delay
+	_dissolve_progress = 0.0
+	_is_dissolving = true
+	_knockback_vel = Vector3.ZERO
+	_hit_react_timer = 0.0
+	_stagger_timer = 0.0
+	_stagger_mode = "normal"
 
-	visuals.visible = false
+	# Kademeli buharlaşma/dissolve aşaması boyunca görünür kalıp buharla erir
 	body_collision.set_deferred("disabled", true)
 	nape_hitbox.set_deferred("monitoring", false)
 	nape_hitbox.set_deferred("monitorable", false)
@@ -740,11 +790,25 @@ func _find_local_player() -> Node:
 
 
 func hit_joint(zone: String, slash_angle_deg: float = -28.0) -> void:
+	var rad := deg_to_rad(slash_angle_deg)
+	var tangent := Vector3(cos(rad), sin(rad), 0.0)
+	hit_joint_directional(zone, slash_angle_deg, tangent, Vector3(0.0, 0.0, -1.0), zone == "nape")
+
+
+func hit_joint_directional(
+	zone: String,
+	slash_angle_deg: float,
+	blade_tangent: Vector3,
+	hit_normal: Vector3,
+	is_nape_crit: bool = false
+) -> void:
 	if is_defeated:
 		return
 	if zone == "nape":
-		defeat(28.0)
+		defeat_directional(28.0, blade_tangent, hit_normal)
 		return
+	_hit_react_timer = 0.36
+	_hit_react_dir = blade_tangent.normalized() if blade_tangent.length_squared() > 0.001 else Vector3.RIGHT
 	if zone == "l_knee" or zone == "l_ankle":
 		_left_leg_cut = true
 		_stagger_mode = "stagger_fall" if _right_leg_cut else "kneel_left"
@@ -769,7 +833,21 @@ func hit_joint(zone: String, slash_angle_deg: float = -28.0) -> void:
 	var pivot: Node3D = _proc_rig_joints.get(zone, _proc_rig_joints.get("torso")) as Node3D
 	if pivot != null:
 		_emit_blood_burst(pivot.global_position)
-		_attach_slash_wound(pivot, zone, slash_angle_deg)
+		_attach_slash_wound_directional(pivot, zone, slash_angle_deg, blade_tangent, hit_normal, is_nape_crit)
+
+
+func apply_knockback_and_stun(impulse: Vector3, stun_sec: float = 3.0) -> void:
+	if is_defeated:
+		return
+	# Geri tepme kapalı — saf Titanlar yerinde sersemler, fırlatılmaz
+	_knockback_vel = Vector3.ZERO
+	_stagger_mode = "stagger_fall" if stun_sec >= 2.2 else "arm_recoil_l"
+	_stagger_timer = maxf(_stagger_timer, stun_sec)
+	_hit_react_timer = 0.28
+	_hit_react_dir = impulse.normalized() if impulse.length_squared() > 0.001 else Vector3.BACK
+	if defeat_particles != null:
+		defeat_particles.restart()
+		defeat_particles.emitting = true
 
 
 func get_joint_world_positions() -> Dictionary:
@@ -808,37 +886,64 @@ func _emit_blood_burst(world_pos: Vector3) -> void:
 
 
 func _attach_slash_wound(pivot: Node3D, zone: String, angle_deg: float) -> void:
+	var rad := deg_to_rad(angle_deg)
+	_attach_slash_wound_directional(pivot, zone, angle_deg, Vector3(cos(rad), sin(rad), 0.0), Vector3(0.0, 0.0, -1.0), zone == "nape")
+
+
+func _attach_slash_wound_directional(
+	pivot: Node3D,
+	zone: String,
+	angle_deg: float,
+	blade_tangent: Vector3,
+	hit_normal: Vector3,
+	is_nape_crit: bool
+) -> void:
+	# Ring-buffer sınırı: en eski kesik izini temizle ve geri dönüştür
+	while _active_wounds.size() >= MAX_WOUND_DECALS:
+		var oldest: Dictionary = _active_wounds.pop_front()
+		var old_mesh: MeshInstance3D = oldest.get("mesh") as MeshInstance3D
+		if old_mesh != null and is_instance_valid(old_mesh):
+			old_mesh.queue_free()
+
 	var s: float = height_meters / 15.0
 	var wound := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	var w_width: float = (2.6 if zone == "torso" else (1.7 if zone == "head" else 1.6)) * s
-	quad.size = Vector2(w_width, w_width * 0.22)
+	var w_width: float = (2.8 if zone == "torso" else (2.2 if zone == "nape" else (1.8 if zone == "head" else 1.75))) * s
+	quad.size = Vector2(w_width, w_width * (0.48 if is_nape_crit else 0.34))
 	wound.mesh = quad
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.58, 0.03, 0.05, 0.94)
-	mat.emission_enabled = true
-	mat.emission = Color(0.85, 0.12, 0.08)
-	mat.emission_energy_multiplier = 0.45
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat: ShaderMaterial = TITAN_MATERIALS.build_wound_decal_material(is_nape_crit, 1.35 if is_nape_crit else 1.05)
 	wound.material_override = mat
-	if zone == "l_ankle" or zone == "r_ankle":
-		wound.position = Vector3(0.0, 0.15 * s, 0.68 * s)
+
+	if zone == "l_ankle" or zone == "r_ankle" or zone == "nape":
+		wound.position = Vector3(0.0, 0.15 * s, (0.95 if zone == "nape" else 0.68) * s)
 	elif zone == "head":
 		wound.position = Vector3(0.0, 1.3 * s, -1.32 * s)
 	elif zone == "torso":
 		wound.position = Vector3(0.0, 1.25 * s, -1.68 * s)
 	else:
 		wound.position = Vector3(0.0, -0.05 * s, -0.78 * s)
-	wound.rotation_degrees = Vector3(0.0, 0.0, angle_deg)
+
+	# blade_tangent ve hit_normal'a göre yüzey düzleminde hizala
+	var n: Vector3 = hit_normal.normalized() if hit_normal.length_squared() > 0.001 else Vector3(0.0, 0.0, -1.0)
+	var proj_t: Vector3 = blade_tangent - n * blade_tangent.dot(n)
+	if proj_t.length_squared() > 0.001:
+		proj_t = proj_t.normalized()
+		var up_axis: Vector3 = n.cross(proj_t).normalized()
+		wound.basis = Basis(proj_t, up_axis, n)
+	else:
+		wound.rotation_degrees = Vector3(0.0, 0.0, angle_deg)
+
 	pivot.add_child(wound)
-	_active_wounds.append({"mesh": wound, "life": 0.0, "max_life": 10.0})
+	_active_wounds.append({"mesh": wound, "life": 0.0, "max_life": 18.0})
 
 
 func _respawn() -> void:
 	is_defeated = false
+	_is_dissolving = false
+	_dissolve_progress = 0.0
 	_stagger_mode = "normal"
 	_stagger_timer = 0.0
+	_hit_react_timer = 0.0
 	_left_leg_cut = false
 	_right_leg_cut = false
 	for entry in _active_wounds:
@@ -847,6 +952,7 @@ func _respawn() -> void:
 			m.queue_free()
 	_active_wounds.clear()
 	visuals.visible = true
+	visuals.scale = Vector3.ONE
 	body_collision.set_deferred("disabled", false)
 	nape_hitbox.set_deferred("monitoring", true)
 	nape_hitbox.set_deferred("monitorable", true)

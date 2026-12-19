@@ -11,6 +11,73 @@ var _radius_spin: SpinBox
 var _status_label: Label
 var _settings_panel: PanelContainer
 var _mp_panel: PanelContainer
+var _char_panel: PanelContainer
+var _char_form: String = "titan" # "human" or "titan"
+var _char_info_box: VBoxContainer
+var _selected_shifter: String = "attack"
+
+const SHIFTER_DATA := {
+	"attack": {
+		"human": "Eren Yeager",
+		"titan": "Savaş Titanı (15m)",
+		"hp": "1.750",
+		"armor": "%25",
+		"speed": "Yüksek",
+		"stamina": "100",
+		"nape": "Standart ense — sertleşmeyle geçici koruma",
+		"human_skills": ["Sol Tık: İkili Bıçak Kombo", "Q/E: ODM Çift Kanca", "F: Kasırga Bitirici", "T: Sarı Yıldırım Dönüşümü"],
+		"titan_skills": ["Sol Tık: 3'lü Yumruk Kombo", "E: Sertleşmiş Kristal Yumruk", "Q: Savaş Kükremesi", "Shift: Ağır Koşu / Çiğneme"],
+		"accent": Color(0.29, 1.0, 0.53),
+	},
+	"beast": {
+		"human": "Zeke Yeager",
+		"titan": "Canavar Titan (17m)",
+		"hp": "1.800",
+		"armor": "%15",
+		"speed": "Orta-Düşük",
+		"stamina": "120",
+		"nape": "Uzun kollar arkayı kısmen korur",
+		"human_skills": ["Sol Tık: Taktik Bıçak", "Q/E: ODM Kanca", "Space: Gaz Jetpack", "T: 17m Dönüşüm"],
+		"titan_skills": ["Sol Tık: Geniş Süpürme", "E: Kaya Yağmuru (Saçma)", "Q: Komuta Kükremesi", "R: Hassas Tekli Atış"],
+		"accent": Color(0.88, 0.66, 0.30),
+	},
+	"armored": {
+		"human": "Reiner Braun",
+		"titan": "Zırhlı Titan (15m)",
+		"hp": "2.600",
+		"armor": "%75 (Kırılabilir Plaka)",
+		"speed": "Orta (Hücumda Çok Yüksek)",
+		"stamina": "95",
+		"nape": "Zırh plakaları kırılmadan düşük hasar alır",
+		"human_skills": ["Sol Tık: Ağır Kesim", "Q/E: ODM Kanca", "Space: Gaz Jetpack", "T: 15m Dönüşüm"],
+		"titan_skills": ["Sol Tık: Ağır Zırh Yumruğu", "E/Shift: Koçbaşı Hücumu", "Q: Zırh Dökme (Faz 2: Hız +%45)", "Shift: Ağır Koşu"],
+		"accent": Color(0.89, 0.78, 0.47),
+	},
+	"female": {
+		"human": "Annie Leonhart",
+		"titan": "Dişi Titan (14m)",
+		"hp": "1.900",
+		"armor": "%30 (Kristalleşmede %95)",
+		"speed": "Çok Yüksek",
+		"stamina": "135",
+		"nape": "Ense kristallenebilir (Geçici dokunulmazlık)",
+		"human_skills": ["Sol Tık: Hızlı Çift Kesim", "Q/E: Çevik Kanca", "Space: Gaz Jetpack", "T: 14m Dönüşüm"],
+		"titan_skills": ["Sol Tık: 4'lü Dövüş Sanatları", "E: Kristalize Koruma (%95)", "Q: Çekim Çığlığı", "Shift: Akrobatik Sıçrama"],
+		"accent": Color(0.41, 0.84, 1.0),
+	},
+	"colossal": {
+		"human": "Bertholdt Hoover",
+		"titan": "Devasa Titan (60m)",
+		"hp": "5.000",
+		"armor": "%50",
+		"speed": "Çok Düşük",
+		"stamina": "75",
+		"nape": "Sadece aşırı yüksek ODM rotalarıyla ulaşılabilir",
+		"human_skills": ["Sol Tık: Savunma Kesimi", "Q/E: ODM Kanca", "Space: Gaz Jetpack", "T: Nükleer Dönüşüm"],
+		"titan_skills": ["Sol Tık: Yıkıcı El Süpürmesi", "E: Kavurucu Buhar Kalkanı", "Q: Deprem Adımı", "Shift: Ağır İlerleyiş"],
+		"accent": Color(1.0, 0.41, 0.24),
+	},
+}
 
 
 func _ready() -> void:
@@ -86,6 +153,10 @@ func _build_layout() -> void:
 	play_btn.pressed.connect(_on_singleplayer_pressed)
 	left.add_child(play_btn)
 
+	var char_btn := _make_menu_button("KARAKTER SEÇ (İNSAN / TİTAN)", false)
+	char_btn.pressed.connect(_toggle_char_panel)
+	left.add_child(char_btn)
+
 	var mp_btn := _make_menu_button("ÇOK OYUNCULU (HOST / KATIL)", false)
 	mp_btn.pressed.connect(_toggle_mp_panel)
 	left.add_child(mp_btn)
@@ -116,8 +187,13 @@ func _build_layout() -> void:
 	right.add_theme_constant_override("separation", 18)
 	hbox.add_child(right)
 
+	_selected_shifter = NetworkManager.selected_shifter_id
+	_char_panel = _build_char_panel()
+	_char_panel.visible = true
+	right.add_child(_char_panel)
+
 	_mp_panel = _build_mp_panel()
-	_mp_panel.visible = true
+	_mp_panel.visible = false
 	right.add_child(_mp_panel)
 
 	_settings_panel = _build_settings_panel()
@@ -259,14 +335,95 @@ func _on_join_pressed() -> void:
 	NetworkManager.join_game(_ip_edit.text, int(_port_spin.value))
 
 
+func _build_char_panel() -> PanelContainer:
+	var panel := _make_card_panel()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+
+	box.add_child(_make_label("KARAKTER SEÇİMİ — 5 SHIFTER TİTAN", 15, Color(0.92, 0.94, 0.96)))
+
+	var roster_row := HBoxContainer.new()
+	roster_row.add_theme_constant_override("separation", 6)
+	box.add_child(roster_row)
+	for sid: String in ["attack", "beast", "armored", "female", "colossal"]:
+		var d: Dictionary = SHIFTER_DATA[sid]
+		var b := _make_menu_button(str(d["human"]).split(" ")[0], false)
+		b.custom_minimum_size = Vector2(0, 34)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void:
+			_selected_shifter = sid
+			NetworkManager.selected_shifter_id = sid
+			_refresh_char_info()
+		)
+		roster_row.add_child(b)
+
+	var toggle_row := HBoxContainer.new()
+	toggle_row.add_theme_constant_override("separation", 8)
+	box.add_child(toggle_row)
+	var human_btn := _make_menu_button("İNSAN FORMU", false)
+	human_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	human_btn.custom_minimum_size = Vector2(0, 34)
+	human_btn.pressed.connect(func() -> void:
+		_char_form = "human"
+		_refresh_char_info()
+	)
+	var titan_btn := _make_menu_button("TİTAN FORMU", true)
+	titan_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titan_btn.custom_minimum_size = Vector2(0, 34)
+	titan_btn.pressed.connect(func() -> void:
+		_char_form = "titan"
+		_refresh_char_info()
+	)
+	toggle_row.add_child(human_btn)
+	toggle_row.add_child(titan_btn)
+
+	_char_info_box = VBoxContainer.new()
+	_char_info_box.add_theme_constant_override("separation", 5)
+	box.add_child(_char_info_box)
+	_refresh_char_info()
+	return panel
+
+
+func _refresh_char_info() -> void:
+	if _char_info_box == null:
+		return
+	for c in _char_info_box.get_children():
+		c.queue_free()
+	var d: Dictionary = SHIFTER_DATA.get(_selected_shifter, SHIFTER_DATA["attack"])
+	var accent: Color = d["accent"]
+	var title := str(d["human"]) if _char_form == "human" else str(d["titan"])
+	var form_tag := "İNSAN FORMU · KEŞİF BİRLİĞİ" if _char_form == "human" else "TİTAN FORMU · SHIFTER"
+	_char_info_box.add_child(_make_label(form_tag, 11, accent))
+	_char_info_box.add_child(_make_label(title, 22, Color(0.95, 0.96, 0.98)))
+	_char_info_box.add_child(_make_label(
+		"HP: %s  |  Zırh: %s  |  Hız: %s  |  Stamina: %s" % [d["hp"], d["armor"], d["speed"], d["stamina"]],
+		12,
+		Color(0.80, 0.85, 0.90)
+	))
+	_char_info_box.add_child(_make_label("Ense: %s" % d["nape"], 12, Color(0.68, 0.74, 0.80)))
+	var skills: Array = d["human_skills"] if _char_form == "human" else d["titan_skills"]
+	_char_info_box.add_child(_make_label("YETENEKLER:", 11, accent))
+	for sk in skills:
+		_char_info_box.add_child(_make_label("• %s" % str(sk), 12, Color(0.88, 0.92, 0.96)))
+
+
+func _toggle_char_panel() -> void:
+	_char_panel.visible = true
+	_mp_panel.visible = false
+	_settings_panel.visible = false
+
+
 func _toggle_mp_panel() -> void:
 	_mp_panel.visible = true
+	_char_panel.visible = false
 	_settings_panel.visible = false
 
 
 func _toggle_settings_panel() -> void:
 	_settings_panel.visible = not _settings_panel.visible
-	_mp_panel.visible = not _settings_panel.visible
+	_mp_panel.visible = false
+	_char_panel.visible = not _settings_panel.visible
 
 
 func _on_status_changed(message: String, is_error: bool) -> void:

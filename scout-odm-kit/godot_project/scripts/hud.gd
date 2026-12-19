@@ -15,10 +15,17 @@ var _squad_label: Label
 var _blades_label: Label
 var _combo_label: Label
 var _gas_bar: ProgressBar
+var _kasirga_label: Label
+var _kasirga_bar: ProgressBar
+var _speed_lines_overlay: Control
 var _left_lock_dot: ColorRect
 var _right_lock_dot: ColorRect
 var _feedback_label: Label
 var _menu_btn: Button
+var _flash_rect: ColorRect
+var _form_label: Label
+var _titan_skill_label: Label
+var _hint_label: Label
 var _feedback_timer: float = 0.0
 
 
@@ -80,6 +87,63 @@ func _process(delta: float) -> void:
 	_gas_bar.max_value = max_gas
 	_gas_bar.value = gas
 
+	if _kasirga_label != null and _kasirga_bar != null:
+		var k_phase: String = str(_player.call("get_kasirga_phase")) if _player.has_method("get_kasirga_phase") else "IDLE"
+		var k_torque: float = float(_player.call("get_kasirga_torque")) if _player.has_method("get_kasirga_torque") else 0.0
+		var k_pct: float = clampf(k_torque * 100.0, 0.0, 100.0)
+		_kasirga_bar.value = k_pct
+		_kasirga_label.text = "Kasırga Torku: %s (%.0f%%)" % [k_phase, k_pct]
+		if k_phase == "OVERDRIVE":
+			_kasirga_label.modulate = Color(0.45, 1.0, 0.88)
+		elif k_phase == "ACCEL" or k_phase == "WINDUP":
+			_kasirga_label.modulate = Color(0.98, 0.84, 0.42)
+		elif k_phase == "DECAY":
+			_kasirga_label.modulate = Color(0.68, 0.84, 0.98)
+		else:
+			_kasirga_label.modulate = Color(0.72, 0.78, 0.84)
+
+	if _flash_rect != null and _player.has_method("get_transform_flash_alpha"):
+		var fa: float = float(_player.call("get_transform_flash_alpha"))
+		_flash_rect.color = Color(1.0, 0.90, 0.35, clampf(fa, 0.0, 0.95))
+		_flash_rect.visible = fa > 0.02
+
+	var titan_on: bool = _player.has_method("is_titan_form") and bool(_player.call("is_titan_form"))
+	if _form_label != null:
+		if titan_on:
+			_form_label.text = "FORM: EREN SAVAŞ TİTANI (15m)"
+			_form_label.modulate = Color(0.45, 1.0, 0.56)
+		else:
+			var jp: bool = _player.has_method("is_jetpack_active") and bool(_player.call("is_jetpack_active"))
+			_form_label.text = "FORM: İZCİ (JETPACK AKTİF)" if jp else "FORM: İZCİ (T: Savaş Titanı)"
+			_form_label.modulate = Color(0.72, 0.94, 1.0) if jp else Color(0.86, 0.90, 0.94)
+
+	if _titan_skill_label != null:
+		_titan_skill_label.visible = titan_on
+		if titan_on and _player.has_method("get_titan_hud_state"):
+			var ts: Dictionary = _player.call("get_titan_hud_state")
+			var stam: float = float(ts.get("stamina", 100.0))
+			var max_stam: float = float(ts.get("max_stamina", 100.0))
+			_gas_bar.max_value = max_stam
+			_gas_bar.value = stam
+			_titan_skill_label.text = "Yetenek: %s | E CD: %.1fs | Q CD: %.1fs" % [
+				str(ts.get("skill", "IDLE")),
+				float(ts.get("smash_cd", 0.0)),
+				float(ts.get("roar_cd", 0.0)),
+			]
+	if _hint_label != null:
+		_hint_label.text = (
+			"WASD Yürü  ·  Shift Ağır Koşu/Çiğneme  ·  Sol Tık/J 3'lü Yumruk  ·  E Sertleşme Yumruğu  ·  Q Savaş Kükremesi  ·  T Çıkış"
+			if titan_on else
+			"WASD Koş  ·  Space Basılı: Gaz Jetpack  ·  Sol Tık/J Kombo  ·  Q/E Kanca  ·  F Basılı: Kasırga  ·  T Savaş Titanı  ·  R Sıfırla"
+		)
+
+	if _speed_lines_overlay != null:
+		var sl: float = float(_player.call("get_speed_line_intensity")) if _player.has_method("get_speed_line_intensity") else 0.0
+		_speed_lines_overlay.set_meta("intensity", clampf(sl, 0.0, 1.0))
+		_speed_lines_overlay.visible = sl > 0.02
+		if _speed_lines_overlay.visible:
+			_speed_lines_overlay.queue_redraw()
+
 	if _world_streamer != null and _world_streamer.has_method("get_loaded_chunk_count"):
 		var streaming_on: bool = bool(_world_streamer.get("enable_chunk_streaming"))
 		if streaming_on:
@@ -99,6 +163,26 @@ func _process(delta: float) -> void:
 
 	# Fare serbest bırakıldığında (Esc) Ana Menü butonunu erişilebilir kıl
 	_menu_btn.visible = (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+
+
+func _draw_speed_lines() -> void:
+	if _speed_lines_overlay == null:
+		return
+	var intensity: float = float(_speed_lines_overlay.get_meta("intensity", 0.0))
+	if intensity <= 0.02:
+		return
+	var rect_size: Vector2 = _speed_lines_overlay.size
+	var center: Vector2 = rect_size * 0.5
+	var outer_r: float = center.length() * 1.05
+	var inner_r: float = minf(rect_size.x, rect_size.y) * lerpf(0.52, 0.28, intensity)
+	var line_count: int = int(lerpf(12.0, 32.0, intensity))
+	var phase: float = float(Time.get_ticks_msec()) * 0.015
+	for i in range(line_count):
+		var a: float = (float(i) / float(line_count)) * TAU + sin(phase + float(i) * 1.7) * 0.06
+		var dir := Vector2(cos(a), sin(a))
+		var alpha: float = (0.14 + 0.34 * intensity) * (0.55 + 0.45 * absf(sin(float(i) * 3.1 + phase)))
+		var col := Color(0.75, 0.98, 0.92, alpha) if intensity > 0.72 else Color(0.92, 0.97, 1.0, alpha)
+		_speed_lines_overlay.draw_line(center + dir * inner_r, center + dir * outer_r, col, 1.5 + intensity * 1.6)
 
 
 func _on_feedback(text: String, is_success: bool) -> void:
@@ -127,6 +211,14 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	# Radial speed-line katmanı (Kasırga ivmelenme / overdrive)
+	_speed_lines_overlay = Control.new()
+	_speed_lines_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_speed_lines_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_lines_overlay.visible = false
+	_speed_lines_overlay.draw.connect(_draw_speed_lines)
+	root.add_child(_speed_lines_overlay)
+
 	# Üst sol telemetri paneli
 	var panel := VBoxContainer.new()
 	panel.position = Vector2(20, 18)
@@ -147,18 +239,33 @@ func _build_ui() -> void:
 	_gas_bar.value = 100.0
 	_gas_bar.show_percentage = false
 
-	var gas_title := _make_label("Gaz Basıncı", 12, Color(0.72, 0.78, 0.84))
+	_kasirga_label = _make_label("Kasırga Torku: IDLE (0%)", 12, Color(0.72, 0.78, 0.84))
+	_kasirga_bar = ProgressBar.new()
+	_kasirga_bar.custom_minimum_size = Vector2(180, 10)
+	_kasirga_bar.max_value = 100.0
+	_kasirga_bar.value = 0.0
+	_kasirga_bar.show_percentage = false
 
+	_form_label = _make_label("FORM: İZCİ (T: Savaş Titanı)", 14, Color(0.86, 0.90, 0.94))
+	_titan_skill_label = _make_label("Yetenek: IDLE | E CD: 0.0s | Q CD: 0.0s", 13, Color(0.45, 1.0, 0.56))
+	_titan_skill_label.visible = false
+
+	var gas_title := _make_label("Gaz Basıncı / Titan Enerjisi", 12, Color(0.72, 0.78, 0.84))
+
+	panel.add_child(_form_label)
 	panel.add_child(_state_label)
 	panel.add_child(_speed_label)
 	panel.add_child(_fov_label)
 	panel.add_child(_blades_label)
 	panel.add_child(_combo_label)
+	panel.add_child(_titan_skill_label)
 	panel.add_child(_kills_label)
 	panel.add_child(_squad_label)
 	panel.add_child(_chunk_label)
 	panel.add_child(gas_title)
 	panel.add_child(_gas_bar)
+	panel.add_child(_kasirga_label)
+	panel.add_child(_kasirga_bar)
 
 	# Merkez nişangah ve sol/sağ kanca göstergeleri
 	var center := Control.new()
@@ -195,13 +302,21 @@ func _build_ui() -> void:
 	root.add_child(_feedback_label)
 
 	# Alt sol kontrol ipucu
-	var hint := _make_label("WASD Koş  ·  Sol Tık/J 3'lü Kombo  ·  Q/E (Sağ Tık) Kanca  ·  Shift/Space Gaz  ·  X/1 Bıçak Çek/Koy  ·  F Kasırga Bitirici  ·  R Sıfırla  ·  Esc Menü", 13, Color(0.84, 0.88, 0.92, 0.82))
-	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.offset_left = 20
-	hint.offset_right = 1120
-	hint.offset_top = -36
-	hint.offset_bottom = -12
-	root.add_child(hint)
+	_hint_label = _make_label("WASD Koş  ·  Space Basılı: Gaz Jetpack  ·  Sol Tık/J Kombo  ·  Q/E Kanca  ·  F Basılı: Kasırga  ·  T Savaş Titanı  ·  R Sıfırla", 13, Color(0.84, 0.88, 0.92, 0.82))
+	_hint_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hint_label.offset_left = 20
+	_hint_label.offset_right = 1180
+	_hint_label.offset_top = -36
+	_hint_label.offset_bottom = -12
+	root.add_child(_hint_label)
+
+	# Dönüşüm tam ekran altın/beyaz parıltı katmanı
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.color = Color(1.0, 0.90, 0.35, 0.0)
+	_flash_rect.visible = false
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash_rect)
 
 	_ignore_mouse_recursive(root)
 

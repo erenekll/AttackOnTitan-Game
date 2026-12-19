@@ -40,7 +40,21 @@ func _evaluate_hit(player: Node) -> void:
 		impact_speed = float(player.call("get_speed"))
 
 	if impact_speed >= min_slash_speed:
-		if _titan.has_method("defeat"):
+		var blade_tangent := Vector3(1.0, 0.25, 0.0).normalized()
+		if player is CharacterBody3D and (player as CharacterBody3D).velocity.length_squared() > 0.1:
+			blade_tangent = (player as CharacterBody3D).velocity.normalized()
+		var hit_normal := (global_position - _titan.global_position).normalized()
+		if hit_normal.length_squared() < 0.01:
+			hit_normal = Vector3.BACK
+
+		if player.has_method("trigger_hit_stop"):
+			player.call("trigger_hit_stop", 0.075, 0.12)
+		if player.has_method("add_camera_trauma"):
+			player.call("add_camera_trauma", 0.72)
+
+		if _titan.has_method("defeat_directional"):
+			_titan.call("defeat_directional", impact_speed, blade_tangent, hit_normal)
+		elif _titan.has_method("defeat"):
 			_titan.call("defeat", impact_speed)
 	elif _warn_timer <= 0.0:
 		_warn_timer = warn_cooldown

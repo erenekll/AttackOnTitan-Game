@@ -49,6 +49,11 @@ var _blade_glint_l: MeshInstance3D
 var _blade_glint_r: MeshInstance3D
 var _blade_glint_timer: float = 0.0
 var _prev_blades_drawn: bool = false
+var _slash_helix_a: MeshInstance3D
+var _slash_helix_b: MeshInstance3D
+var _shock_ring: MeshInstance3D
+var _shock_ring_timer: float = 0.0
+var _spine_twist_deg: float = 0.0
 
 
 func _ready() -> void:
@@ -96,6 +101,7 @@ func _physics_process(delta: float) -> void:
 	_update_custom_skeleton_procedural(state_name, horiz_speed, total_speed, delta)
 	_update_proc_rig_animation(state_name, horiz_speed, total_speed, delta)
 	_update_procedural_body_motion(state_name, vel, delta)
+	_update_layered_spine_and_follow_through(state_name, vel, delta)
 	_update_cloak_flutter(state_name, total_speed, delta)
 	_update_slash_ring(state_name, delta)
 
@@ -523,6 +529,23 @@ func _update_proc_rig_animation(state_name: String, horiz_speed: float, total_sp
 			_set_proc_joint("cape_upper", Vector3(-68.0 - wave1 * 8.0, 0.0, 0.0), blend)
 			_set_proc_joint("cape_mid", Vector3(-22.0 - wave2 * 12.0, 0.0, 0.0), blend)
 			_set_proc_joint("cape_lower", Vector3(-12.0 - wave3 * 16.0, 0.0, 0.0), blend)
+		"BITE_HAND":
+			# Eren dönüşüm öncesi elini ısırma pozu
+			_set_proc_joint("waist", Vector3(-8.0, 6.0, 0.0), blend)
+			_set_proc_joint("torso", Vector3(-10.0, -8.0, 0.0), blend)
+			_set_proc_joint("chest", Vector3(-8.0, -10.0, 0.0), blend)
+			_set_proc_joint("neck", Vector3(-12.0, 8.0, -6.0), blend)
+			_set_proc_joint("head", Vector3(-16.0, 12.0, -8.0), blend)
+			_set_proc_joint("r_shoulder", Vector3(68.0, -24.0, 16.0), blend)
+			_set_proc_joint("r_elbow", Vector3(96.0, 0.0, 0.0), blend)
+			_set_proc_joint("r_wrist", Vector3(18.0, -14.0, 10.0), blend)
+			_set_proc_joint("l_shoulder", Vector3(14.0, 10.0, -22.0), blend)
+			_set_proc_joint("l_elbow", Vector3(38.0, 0.0, 0.0), blend)
+			_set_proc_joint("l_hip", Vector3(12.0, 0.0, -8.0), blend)
+			_set_proc_joint("r_hip", Vector3(-10.0, 0.0, 8.0), blend)
+			_set_proc_joint("cape_upper", Vector3(-26.0 - wave1 * 12.0, 0.0, c * 8.0), blend)
+			_set_proc_joint("cape_mid", Vector3(-18.0 - wave2 * 14.0, 0.0, s * 10.0), blend)
+			_set_proc_joint("cape_lower", Vector3(-14.0 - wave3 * 16.0, 0.0, 0.0), blend)
 
 	if hips_node != null:
 		hips_node.position.y = lerpf(hips_node.position.y, hip_y_target, blend)
@@ -915,10 +938,13 @@ func _update_procedural_body_motion(state_name: String, vel: Vector3, delta: flo
 			_spin_roll_angle = 0.0
 			_spin_yaw_angle = 0.0
 		"COMBO_3", "SPIN_SLASH":
-			# Levi tarzı çift eksenli helisel kesme dönüşü
-			target_pitch = deg_to_rad(-34.0)
-			_spin_roll_angle += deg_to_rad(spin_slash_roll_speed_deg) * delta
-			_spin_yaw_angle += deg_to_rad(spin_slash_roll_speed_deg * 0.65) * delta
+			# Levi tarzı gaz/tork kontrollü çift eksenli helisel kesme dönüşü
+			var k_ang: float = float(_player.get("kasirga_angular_speed_deg")) if _player.get("kasirga_angular_speed_deg") != null else 0.0
+			var k_torque: float = float(_player.get("kasirga_torque")) if _player.get("kasirga_torque") != null else 0.0
+			var eff_roll_speed: float = k_ang if k_ang > 10.0 else spin_slash_roll_speed_deg
+			target_pitch = deg_to_rad(lerpf(-28.0, -40.0, k_torque))
+			_spin_roll_angle += deg_to_rad(eff_roll_speed) * delta
+			_spin_yaw_angle += deg_to_rad(eff_roll_speed * (0.65 + k_torque * 0.25)) * delta
 			target_roll = _spin_roll_angle
 			target_yaw = _spin_yaw_angle
 
@@ -927,9 +953,15 @@ func _update_procedural_body_motion(state_name: String, vel: Vector3, delta: flo
 	_current_bob_y = lerpf(_current_bob_y, target_bob_y, smooth)
 	_current_sway_x = lerpf(_current_sway_x, target_sway_x, smooth)
 
+	var k_phase_now: String = str(_player.call("get_kasirga_phase")) if _player.has_method("get_kasirga_phase") else "IDLE"
 	if state_name == "SPIN_SLASH" or state_name == "COMBO_3":
 		_current_roll = _spin_roll_angle
 		_current_stride_yaw = target_yaw
+	elif k_phase_now == "DECAY":
+		var k_inertia: float = float(_player.get("kasirga_inertia_deg")) if _player.get("kasirga_inertia_deg") != null else 0.0
+		_spin_roll_angle += deg_to_rad(k_inertia) * delta
+		_current_roll = _spin_roll_angle
+		_current_stride_yaw = lerp_angle(_current_stride_yaw, target_yaw, smooth)
 	else:
 		_current_roll = lerp_angle(_current_roll, target_roll, smooth)
 		_current_stride_yaw = lerp_angle(_current_stride_yaw, target_yaw, smooth)
@@ -941,10 +973,49 @@ func _update_procedural_body_motion(state_name: String, vel: Vector3, delta: flo
 	_model_pivot.rotation.z = _current_roll
 
 
+func _update_layered_spine_and_follow_through(state_name: String, vel: Vector3, delta: float) -> void:
+	if _proc_rig_joints.is_empty():
+		return
+	var k_torque: float = float(_player.get("kasirga_torque")) if _player.get("kasirga_torque") != null else 0.0
+	var local_vel: Vector3 = _player.global_transform.basis.inverse() * vel
+	var lat: float = clampf(local_vel.x, -22.0, 22.0)
+
+	# Üst/alt vücut ayrımını koruyan omurga burulması + halat yönüne eğilim (IK tilt)
+	var target_twist: float = -lat * 0.95 + (sin(_flutter_time * 1.9) * 10.0 * k_torque)
+	if state_name == "GRAPPLE_PULL":
+		var l_on: bool = bool(_player.get("left_hook_active"))
+		var r_on: bool = bool(_player.get("right_hook_active"))
+		if l_on and not r_on:
+			target_twist += 18.0
+		elif r_on and not l_on:
+			target_twist -= 18.0
+	_spine_twist_deg = lerpf(_spine_twist_deg, target_twist, clampf(1.0 - exp(-12.0 * delta), 0.08, 1.0))
+
+	var waist: Node3D = _proc_rig_joints.get("waist") as Node3D
+	var chest: Node3D = _proc_rig_joints.get("chest") as Node3D
+	if waist != null:
+		waist.rotation.y = lerp_angle(waist.rotation.y, deg_to_rad(_spine_twist_deg * 0.45), 0.25)
+	if chest != null:
+		chest.rotation.y = lerp_angle(chest.rotation.y, deg_to_rad(_spine_twist_deg * 0.65), 0.28)
+
+	# Pelerin & saç follow-through artışı (hız ve Kasırga torku ile)
+	var boost_amp: float = 1.0 + k_torque * 1.15
+	var cape_mid: Node3D = _proc_rig_joints.get("cape_mid") as Node3D
+	var cape_low: Node3D = _proc_rig_joints.get("cape_lower") as Node3D
+	var hair_b: Node3D = _proc_rig_joints.get("hair_back") as Node3D
+	if cape_mid != null:
+		cape_mid.rotation.z += sin(_flutter_time * 2.1) * deg_to_rad(5.0 * boost_amp) * delta * 8.0
+	if cape_low != null:
+		cape_low.rotation.z += cos(_flutter_time * 2.8) * deg_to_rad(7.5 * boost_amp) * delta * 8.0
+	if hair_b != null:
+		hair_b.rotation.x = lerp_angle(hair_b.rotation.x, hair_b.rotation.x - deg_to_rad(10.0 * k_torque), 0.22)
+
+
 func _update_cloak_flutter(state_name: String, total_speed: float, delta: float) -> void:
 	if _cloak_node == null or not _cloak_node.is_visible_in_tree():
 		return
-	var freq: float = 2.4 + clampf(total_speed * 0.55, 0.0, 22.0)
+	var k_torque: float = float(_player.get("kasirga_torque")) if _player.get("kasirga_torque") != null else 0.0
+	var freq: float = 2.4 + clampf(total_speed * 0.55 + k_torque * 10.0, 0.0, 28.0)
 	_flutter_time += delta * freq
 	var base_lift: float = -10.0
 	if state_name == "RUN":
@@ -954,10 +1025,10 @@ func _update_cloak_flutter(state_name: String, total_speed: float, delta: float)
 	elif state_name == "AIR_GLIDE":
 		base_lift = -66.0
 	elif state_name == "GRAPPLE_PULL" or state_name == "SPIN_SLASH" or state_name == "COMBO_3":
-		base_lift = -80.0
+		base_lift = -80.0 - k_torque * 8.0
 	elif state_name == "COMBO_1" or state_name == "COMBO_2":
 		base_lift = -64.0
-	var amp: float = clampf(4.0 + total_speed * 0.28, 4.0, 14.0)
+	var amp: float = clampf(4.0 + total_speed * 0.28 + k_torque * 8.0, 4.0, 20.0)
 	_cloak_node.rotation_degrees.x = base_lift - sin(_flutter_time) * amp
 	_cloak_node.rotation_degrees.z = cos(_flutter_time * 0.7) * (amp * 0.45)
 
@@ -984,13 +1055,70 @@ func _build_slash_ring() -> void:
 	_slash_ring.visible = false
 	_model_pivot.add_child(_slash_ring)
 
+	# Çift sarmal HDR emissive + Fresnel bıçak izi (Overdrive için)
+	_slash_helix_a = _make_helix_ribbon("SlashHelixA", Color(0.45, 0.98, 0.85, 0.75), 1.55, 2.25)
+	_slash_helix_b = _make_helix_ribbon("SlashHelixB", Color(0.92, 0.98, 1.0, 0.65), 1.75, 2.55)
+	_slash_helix_b.rotation_degrees = Vector3(28.0, 0.0, 38.0)
+
+	# Overdrive hava basıncı / şok halkası
+	_shock_ring = MeshInstance3D.new()
+	_shock_ring.name = "OverdriveShockRing"
+	var shock_torus := TorusMesh.new()
+	shock_torus.inner_radius = 1.65
+	shock_torus.outer_radius = 1.88
+	shock_torus.rings = 28
+	shock_torus.ring_segments = 6
+	var shock_mat := StandardMaterial3D.new()
+	shock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shock_mat.albedo_color = Color(0.82, 0.99, 0.96, 0.78)
+	shock_mat.emission_enabled = true
+	shock_mat.emission = Color(0.55, 1.0, 0.90)
+	shock_mat.emission_energy_multiplier = 2.6
+	shock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shock_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shock_torus.material = shock_mat
+	_shock_ring.mesh = shock_torus
+	_shock_ring.position = Vector3(0.0, 0.95, 0.0)
+	_shock_ring.visible = false
+	_model_pivot.add_child(_shock_ring)
+
+
+func _make_helix_ribbon(node_name: String, col: Color, inner_r: float, outer_r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var torus := TorusMesh.new()
+	torus.inner_radius = inner_r
+	torus.outer_radius = outer_r
+	torus.rings = 28
+	torus.ring_segments = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = Color(col.r, col.g, col.b)
+	mat.emission_energy_multiplier = 2.2
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	torus.material = mat
+	mi.mesh = torus
+	mi.position = Vector3(0.0, 0.95, 0.0)
+	mi.visible = false
+	_model_pivot.add_child(mi)
+	return mi
+
 
 func _update_slash_ring(state_name: String, delta: float) -> void:
 	if _slash_ring == null:
 		return
-	var active_slash: bool = (state_name == "SPIN_SLASH" or state_name == "COMBO_1" or state_name == "COMBO_2" or state_name == "COMBO_3")
+	var k_torque: float = float(_player.get("kasirga_torque")) if _player.get("kasirga_torque") != null else 0.0
+	var k_phase: String = str(_player.call("get_kasirga_phase")) if _player.has_method("get_kasirga_phase") else "IDLE"
+	var k_pulse: bool = bool(_player.get("kasirga_shock_pulse")) if _player.get("kasirga_shock_pulse") != null else false
+
+	var active_slash: bool = (state_name == "SPIN_SLASH" or state_name == "COMBO_1" or state_name == "COMBO_2" or state_name == "COMBO_3" or k_torque > 0.08)
 	_slash_ring.visible = active_slash
 	if active_slash:
+		var thickness_scale: float = 1.0 + k_torque * 0.65
 		if state_name == "COMBO_1":
 			_slash_ring.rotation_degrees.x = 38.0
 			_slash_ring.rotation_degrees.z = -34.0
@@ -1000,17 +1128,43 @@ func _update_slash_ring(state_name: String, delta: float) -> void:
 			_slash_ring.rotation_degrees.z = 26.0
 			_slash_ring.scale = Vector3.ONE * 1.04
 		else:
-			_slash_ring.rotation_degrees.x = 0.0
-			_slash_ring.rotation_degrees.z = 0.0
-			_slash_ring.scale = Vector3.ONE * 1.18
-		_slash_ring.rotate_y(delta * 20.0)
+			_slash_ring.rotation_degrees.x = sin(_flutter_time * 0.5) * 14.0 * k_torque
+			_slash_ring.rotation_degrees.z = cos(_flutter_time * 0.4) * 10.0 * k_torque
+			_slash_ring.scale = Vector3(1.18 * thickness_scale, 1.0 + k_torque * 0.85, 1.18 * thickness_scale)
+		_slash_ring.rotate_y(delta * (20.0 + k_torque * 24.0))
+
+	if _slash_helix_a != null and _slash_helix_b != null:
+		var show_helix: bool = (k_phase == "ACCEL" or k_phase == "OVERDRIVE" or k_torque > 0.32)
+		_slash_helix_a.visible = show_helix
+		_slash_helix_b.visible = (k_phase == "OVERDRIVE" or k_torque > 0.72)
+		if show_helix:
+			_slash_helix_a.scale = Vector3.ONE * (0.95 + k_torque * 0.62)
+			_slash_helix_a.rotate_y(delta * (26.0 + k_torque * 26.0))
+			_slash_helix_a.rotation_degrees.x = 24.0 + sin(_flutter_time) * 18.0
+		if _slash_helix_b.visible:
+			_slash_helix_b.scale = Vector3.ONE * (1.08 + k_torque * 0.75)
+			_slash_helix_b.rotate_y(-delta * (34.0 + k_torque * 22.0))
+
+	if k_pulse:
+		_shock_ring_timer = 0.42
+	if _shock_ring != null:
+		if _shock_ring_timer > 0.0:
+			_shock_ring_timer = maxf(0.0, _shock_ring_timer - delta)
+			var u: float = 1.0 - (_shock_ring_timer / 0.42)
+			_shock_ring.visible = true
+			_shock_ring.scale = Vector3.ONE * lerpf(0.65, 3.2, u)
+			var s_mat: StandardMaterial3D = _shock_ring.mesh.surface_get_material(0) as StandardMaterial3D
+			if s_mat != null:
+				s_mat.albedo_color.a = (1.0 - u) * 0.85
+		else:
+			_shock_ring.visible = false
 
 
 func _setup_state_machine() -> void:
 	root_node = NodePath("..")
 	anim_player = NodePath("../AnimationPlayer")
 	var sm := AnimationNodeStateMachine.new()
-	var states: Array[String] = ["IDLE", "RUN", "JUMP", "LAND", "AIR_GLIDE", "GRAPPLE_PULL", "DRAW_BLADES", "SHEATHE_BLADES", "COMBO_1", "COMBO_2", "COMBO_3", "SPIN_SLASH"]
+	var states: Array[String] = ["IDLE", "RUN", "JUMP", "LAND", "AIR_GLIDE", "GRAPPLE_PULL", "DRAW_BLADES", "SHEATHE_BLADES", "COMBO_1", "COMBO_2", "COMBO_3", "SPIN_SLASH", "BITE_HAND"]
 
 	for i in range(states.size()):
 		var node := AnimationNodeAnimation.new()
@@ -1047,6 +1201,7 @@ func _build_placeholder_animations() -> void:
 	library.add_animation("COMBO_2", _make_spin_slash_anim())
 	library.add_animation("COMBO_3", _make_spin_slash_anim())
 	library.add_animation("SPIN_SLASH", _make_spin_slash_anim())
+	library.add_animation("BITE_HAND", _make_idle_anim())
 
 	if _anim_player.has_animation_library(""):
 		_anim_player.remove_animation_library("")

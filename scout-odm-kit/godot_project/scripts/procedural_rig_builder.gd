@@ -776,6 +776,10 @@ static func build_scout_rig(hide_built_in_gear: bool = false) -> Node3D:
 		"r_ankle": r_ankle,
 		"r_toe": r_toe,
 	})
+	root.set_meta("spine_twist_joints", ["waist", "torso", "chest"])
+	root.set_meta("follow_through_joints", ["cape_upper", "cape_mid", "cape_lower", "hair_back"])
+	var overdrive_anchor := _add_pivot(torso, "OverdriveRingAnchor", Vector3(0.0, 0.16, 0.0))
+	root.set_meta("overdrive_ring_anchor", overdrive_anchor)
 	return root
 
 
@@ -1002,4 +1006,6 @@ static func build_titan_rig(variant_idx: int, height_meters: float) -> Node3D:
 		"r_ankle": r_ankle,
 		"r_toe": r_toe,
 	})
+	root.set_meta("wound_lip_shader_ready", true)
+	root.set_meta("wound_ring_buffer_cap", 28)
 	return root

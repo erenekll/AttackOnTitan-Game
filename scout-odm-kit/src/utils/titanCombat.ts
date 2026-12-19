@@ -20,6 +20,12 @@ export type TitanPoseMode =
   | 'arm_recoil_r'
   | 'blind';
 
+export interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface TitanWoundRecord {
   id: number;
   zone: TitanJointZone;
@@ -27,6 +33,14 @@ export interface TitanWoundRecord {
   maxLife: number;
   angleDeg: number;
   lengthScale: number;
+  /** World-space direction of blade travel at impact (for tangent-aligned decal). */
+  bladeTangent?: Vec3Like;
+  /** Outward surface normal at impact point. */
+  hitNormal?: Vec3Like;
+  /** True for critical nape cross/spiral wound masks. */
+  isNapeCrit?: boolean;
+  /** Visual depth relief multiplier (0.6..1.6). */
+  depth?: number;
 }
 
 export interface TitanDamageState {
@@ -38,6 +52,9 @@ export interface TitanDamageState {
   leftArmDamaged: boolean;
   rightArmDamaged: boolean;
   lastHitZone: TitanJointZone | null;
+  lastHitDirX: number;
+  lastHitDirY: number;
+  hitReactTimer: number;
   hitFlashTimer: number;
   nextWoundId: number;
   wounds: TitanWoundRecord[];
@@ -53,8 +70,8 @@ export interface TitanHitOutcome {
   expiredWoundIds: number[];
 }
 
-export const TITAN_WOUND_MAX_LIFE = 10.0;
-export const TITAN_MAX_WOUNDS = 10;
+export const TITAN_WOUND_MAX_LIFE = 18.0;
+export const TITAN_MAX_WOUNDS = 28;
 
 export const JOINT_LABELS_TR: Record<TitanJointZone, string> = {
   nape: 'ENSE KESİLDİ',
@@ -80,6 +97,9 @@ export function createTitanDamageState(): TitanDamageState {
     leftArmDamaged: false,
     rightArmDamaged: false,
     lastHitZone: null,
+    lastHitDirX: 0,
+    lastHitDirY: 0,
+    hitReactTimer: 0,
     hitFlashTimer: 0,
     nextWoundId: 1,
     wounds: [],
@@ -95,6 +115,9 @@ export function resetTitanDamageState(state: TitanDamageState): void {
   state.leftArmDamaged = false;
   state.rightArmDamaged = false;
   state.lastHitZone = null;
+  state.lastHitDirX = 0;
+  state.lastHitDirY = 0;
+  state.hitReactTimer = 0;
   state.hitFlashTimer = 0;
   state.wounds = [];
 }
@@ -107,13 +130,26 @@ function isKneelingOrFallen(pose: TitanPoseMode): boolean {
   return pose === 'kneel_left' || pose === 'kneel_right' || pose === 'stagger_fall';
 }
 
+export interface JointHitOptions {
+  bladeTangent?: Vec3Like;
+  hitNormal?: Vec3Like;
+  depth?: number;
+  isNapeCrit?: boolean;
+}
+
 export function applyJointHit(
   state: TitanDamageState,
   zone: TitanJointZone,
-  slashAngleDeg = -28
+  slashAngleDeg = -28,
+  opts?: JointHitOptions
 ): TitanHitOutcome {
   state.lastHitZone = zone;
   state.hitFlashTimer = 0.24;
+  state.hitReactTimer = zone === 'nape' ? 0.55 : 0.36;
+  const tx = opts?.bladeTangent?.x ?? Math.cos((slashAngleDeg * Math.PI) / 180);
+  const ty = opts?.bladeTangent?.y ?? Math.sin((slashAngleDeg * Math.PI) / 180);
+  state.lastHitDirX = tx;
+  state.lastHitDirY = ty;
 
   if (zone === 'nape') {
     return {
@@ -183,7 +219,11 @@ export function applyJointHit(
     life: 0,
     maxLife: TITAN_WOUND_MAX_LIFE,
     angleDeg: slashAngleDeg,
-    lengthScale: isLegZone(zone) ? 1.15 : zone === 'torso' ? 1.35 : 0.95,
+    lengthScale: isLegZone(zone) ? 1.18 : zone === 'torso' ? 1.42 : 1.0,
+    bladeTangent: opts?.bladeTangent,
+    hitNormal: opts?.hitNormal,
+    isNapeCrit: opts?.isNapeCrit ?? false,
+    depth: opts?.depth ?? (isLegZone(zone) ? 1.25 : 1.0),
   };
   state.wounds.push(wound);
 
@@ -220,6 +260,9 @@ export function updateTitanDamage(
   const safeDt = Math.max(0, dt);
   if (state.hitFlashTimer > 0) {
     state.hitFlashTimer = Math.max(0, state.hitFlashTimer - safeDt);
+  }
+  if (state.hitReactTimer > 0) {
+    state.hitReactTimer = Math.max(0, state.hitReactTimer - safeDt);
   }
 
   let recovered = false;

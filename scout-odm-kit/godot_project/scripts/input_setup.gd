@@ -20,6 +20,11 @@ func _enter_tree() -> void:
 	_ensure_key_and_mouse_action("hook_right", [KEY_E], [MOUSE_BUTTON_RIGHT])
 	_ensure_mouse_button_on_action("slash", MOUSE_BUTTON_MIDDLE)
 
+	# Eren Savaş Titanı (Attack Titan) dönüşüm ve yetenek tuşları
+	_ensure_key_action("transform_titan", [KEY_T])
+	_ensure_key_action("titan_smash", [KEY_E])
+	_ensure_key_action("titan_roar", [KEY_Q])
+
 
 func _ensure_key_action(action_name: StringName, keycodes: Array) -> void:
 	if not InputMap.has_action(action_name):

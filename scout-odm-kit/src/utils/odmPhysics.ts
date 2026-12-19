@@ -1,3 +1,9 @@
+import {
+  evaluateKasirgaCurve,
+  KASIRGA_CONSTANTS,
+  type KasirgaPhase,
+} from './kasirgaKinetics';
+
 export type OdmAnimState =
   | 'IDLE'
   | 'RUN'
@@ -19,6 +25,10 @@ export interface OdmSimulationInput {
   rightHookActive: boolean;
   isBoosting: boolean;
   isSlashing: boolean;
+  /** Optional Kasırga hold duration in seconds (0 = inactive). */
+  kasirgaHoldTime?: number;
+  /** Optional gas percentage (0..100). */
+  gasPct?: number;
 }
 
 export interface OdmSimulationResult {
@@ -32,11 +42,20 @@ export interface OdmSimulationResult {
   leftAnchor: Vec2;
   rightAnchor: Vec2;
   pullTarget: Vec2 | null;
+  kasirgaPhase: KasirgaPhase;
+  kasirgaTorque: number;
+  kasirgaAngularDegSec: number;
+  speedLineIntensity: number;
+  helixDensity: number;
+  ribbonThickness: number;
+  overdriveActive: boolean;
 }
 
 export const ODM_CONSTANTS = {
   minFov: 75,
   maxFov: 95,
+  kasirgaMinFov: KASIRGA_CONSTANTS.minFovDeg,
+  kasirgaMaxFov: KASIRGA_CONSTANTS.maxFovDeg,
   fovMaxSpeedRef: 48,
   minNapeSlashSpeed: 22,
   maxBoostSpeed: 56,
@@ -135,8 +154,14 @@ export function canSliceNape(speed: number): boolean {
 }
 
 export function simulateOdmFrame(input: OdmSimulationInput): OdmSimulationResult {
+  const kasirgaHold = Math.max(0, input.kasirgaHoldTime ?? 0);
+  const gasPct = input.gasPct ?? 100;
+  const kasirga = evaluateKasirgaCurve(kasirgaHold, gasPct);
+
   const effectiveSpeed = clamp(
-    input.speed + (input.isBoosting ? ODM_CONSTANTS.boostSpeedBonus : 0),
+    input.speed +
+      (input.isBoosting ? ODM_CONSTANTS.boostSpeedBonus : 0) +
+      (kasirga.phase !== 'IDLE' ? kasirga.linearAccelBonus * 0.42 : 0),
     0,
     ODM_CONSTANTS.maxBoostSpeed
   );
@@ -162,7 +187,7 @@ export function simulateOdmFrame(input: OdmSimulationInput): OdmSimulationResult
     onFloor: input.onFloor,
     leftHookActive: input.leftHookActive,
     rightHookActive: input.rightHookActive,
-    isSlashing: input.isSlashing,
+    isSlashing: input.isSlashing || kasirga.phase !== 'IDLE',
   });
 
   const tilt = computeModelTilt({
@@ -172,10 +197,15 @@ export function simulateOdmFrame(input: OdmSimulationInput): OdmSimulationResult
     lateralVelocity: input.lateralVelocity,
   });
 
+  const fovDeg =
+    kasirga.phase !== 'IDLE'
+      ? Math.max(computeDynamicFov(effectiveSpeed) - 3, kasirga.fovDeg)
+      : computeDynamicFov(effectiveSpeed);
+
   return {
     state,
     effectiveSpeed,
-    fovDeg: computeDynamicFov(effectiveSpeed),
+    fovDeg,
     pitchDeg: tilt.pitchDeg,
     rollDeg: tilt.rollDeg,
     napeCutAllowed: canSliceNape(effectiveSpeed),
@@ -183,6 +213,13 @@ export function simulateOdmFrame(input: OdmSimulationInput): OdmSimulationResult
     leftAnchor,
     rightAnchor,
     pullTarget,
+    kasirgaPhase: kasirga.phase,
+    kasirgaTorque: kasirga.torque,
+    kasirgaAngularDegSec: kasirga.angularSpeedDegSec,
+    speedLineIntensity: kasirga.speedLineIntensity,
+    helixDensity: kasirga.helixDensity,
+    ribbonThickness: kasirga.ribbonThickness,
+    overdriveActive: kasirga.overdriveActive,
   };
 }
 
