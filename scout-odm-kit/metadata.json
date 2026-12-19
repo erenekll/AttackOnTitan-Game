@@ -1,0 +1,6 @@
+{
+  "name": "Scout ODM Kit",
+  "description": "Godot 4.x için indirilebilir 3D Attack on Titan ODM Gear prototipi, sahne hiyerarşisi ve animasyon simülatörü.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

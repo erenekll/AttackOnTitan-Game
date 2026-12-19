@@ -1,0 +1,140 @@
+[gd_scene load_steps=17 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Jacket"]
+albedo_color = Color(0.46, 0.30, 0.17, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_Harness"]
+albedo_color = Color(0.16, 0.13, 0.11, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mat_Pants"]
+albedo_color = Color(0.86, 0.83, 0.76, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_Skin"]
+albedo_color = Color(0.92, 0.76, 0.63, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="Mat_Hair"]
+albedo_color = Color(0.14, 0.11, 0.09, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_Cloak"]
+albedo_color = Color(0.13, 0.36, 0.25, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Mat_Steel"]
+albedo_color = Color(0.76, 0.81, 0.86, 1)
+metallic = 0.85
+roughness = 0.28
+
+[sub_resource type="BoxMesh" id="Mesh_Torso"]
+material = SubResource("Mat_Jacket")
+size = Vector3(0.48, 0.58, 0.28)
+
+[sub_resource type="BoxMesh" id="Mesh_Harness"]
+material = SubResource("Mat_Harness")
+size = Vector3(0.51, 0.11, 0.31)
+
+[sub_resource type="SphereMesh" id="Mesh_Head"]
+material = SubResource("Mat_Skin")
+radius = 0.175
+height = 0.35
+
+[sub_resource type="BoxMesh" id="Mesh_Hair"]
+material = SubResource("Mat_Hair")
+size = Vector3(0.36, 0.16, 0.34)
+
+[sub_resource type="BoxMesh" id="Mesh_Cloak"]
+material = SubResource("Mat_Cloak")
+size = Vector3(0.68, 0.86, 0.05)
+
+[sub_resource type="CapsuleMesh" id="Mesh_Arm"]
+material = SubResource("Mat_Jacket")
+radius = 0.085
+height = 0.56
+
+[sub_resource type="BoxMesh" id="Mesh_Blade"]
+material = SubResource("Mat_Steel")
+size = Vector3(0.03, 0.075, 0.92)
+
+[sub_resource type="CapsuleMesh" id="Mesh_Leg"]
+material = SubResource("Mat_Pants")
+radius = 0.105
+height = 0.74
+
+[sub_resource type="BoxMesh" id="Mesh_Scabbard"]
+material = SubResource("Mat_Steel")
+size = Vector3(0.13, 0.24, 0.74)
+
+[node name="PlaceholderRig" type="Node3D"]
+
+[node name="Torso" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="TorsoMesh" type="MeshInstance3D" parent="Torso"]
+mesh = SubResource("Mesh_Torso")
+
+[node name="BeltMesh" type="MeshInstance3D" parent="Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.22, 0)
+mesh = SubResource("Mesh_Harness")
+
+[node name="Head" type="MeshInstance3D" parent="Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.49, 0)
+mesh = SubResource("Mesh_Head")
+
+[node name="Hair" type="MeshInstance3D" parent="Torso/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0.02)
+mesh = SubResource("Mesh_Hair")
+
+[node name="GreenCloak" type="Node3D" parent="Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0.15)
+
+[node name="CloakMesh" type="MeshInstance3D" parent="Torso/GreenCloak"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.43, 0.04)
+mesh = SubResource("Mesh_Cloak")
+
+[node name="ScabbardLeft" type="MeshInstance3D" parent="Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, -0.25, 0.12)
+mesh = SubResource("Mesh_Scabbard")
+
+[node name="ScabbardRight" type="MeshInstance3D" parent="Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, -0.25, 0.12)
+mesh = SubResource("Mesh_Scabbard")
+
+[node name="LeftArm" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 1.29, 0)
+
+[node name="ArmMesh" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.26, 0)
+mesh = SubResource("Mesh_Arm")
+
+[node name="LeftBlade" type="MeshInstance3D" parent="LeftArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -0.45)
+mesh = SubResource("Mesh_Blade")
+
+[node name="RightArm" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 1.29, 0)
+
+[node name="ArmMesh" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.26, 0)
+mesh = SubResource("Mesh_Arm")
+
+[node name="RightBlade" type="MeshInstance3D" parent="RightArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -0.45)
+mesh = SubResource("Mesh_Blade")
+
+[node name="LeftLeg" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.76, 0)
+
+[node name="LegMesh" type="MeshInstance3D" parent="LeftLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.39, 0)
+mesh = SubResource("Mesh_Leg")
+
+[node name="RightLeg" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.76, 0)
+
+[node name="LegMesh" type="MeshInstance3D" parent="RightLeg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.39, 0)
+mesh = SubResource("Mesh_Leg")

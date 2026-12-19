@@ -1,0 +1,94 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/rope_renderer.gd" id="2_rope"]
+[ext_resource type="Script" path="res://scripts/animation_controller.gd" id="3_anim"]
+[ext_resource type="PackedScene" path="res://scenes/placeholder_character.tscn" id="4_rig"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_PlayerBody"]
+radius = 0.36
+height = 1.75
+
+[sub_resource type="SphereShape3D" id="Shape_Slash"]
+radius = 2.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_Steam"]
+albedo_color = Color(0.95, 0.97, 1, 0.72)
+transparency = 1
+shading_mode = 0
+
+[sub_resource type="SphereMesh" id="Mesh_Steam"]
+material = SubResource("Mat_Steam")
+radius = 0.16
+height = 0.32
+
+[sub_resource type="ImmediateMesh" id="Mesh_RopeImmediate"]
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
+shape = SubResource("Shape_PlayerBody")
+
+[node name="CameraPivot" type="SpringArm3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+collision_mask = 1
+spring_length = 4.2
+margin = 0.25
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+current = true
+fov = 75.0
+far = 400.0
+
+[node name="ModelPivot" type="Node3D" parent="."]
+
+[node name="PlaceholderRig" parent="ModelPivot" instance=ExtResource("4_rig")]
+
+[node name="BoostParticles" type="CPUParticles3D" parent="ModelPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.38)
+emitting = false
+amount = 28
+lifetime = 0.45
+local_coords = false
+mesh = SubResource("Mesh_Steam")
+direction = Vector3(0, 0.05, 1)
+spread = 22.0
+gravity = Vector3(0, 1.2, 0)
+initial_velocity_min = 6.0
+initial_velocity_max = 12.0
+scale_amount_min = 0.6
+scale_amount_max = 1.9
+
+[node name="LeftHookRay" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 1.02, 0)
+target_position = Vector3(0, 0, -95)
+collision_mask = 9
+
+[node name="RightHookRay" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 1.02, 0)
+target_position = Vector3(0, 0, -95)
+collision_mask = 9
+
+[node name="RopeRenderer" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_RopeImmediate")
+script = ExtResource("2_rope")
+
+[node name="SlashHitbox" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, -1.25)
+collision_layer = 2
+collision_mask = 4
+monitoring = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SlashHitbox"]
+shape = SubResource("Shape_Slash")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+
+[node name="AnimationTree" type="AnimationTree" parent="."]
+root_node = NodePath("..")
+anim_player = NodePath("../AnimationPlayer")
+script = ExtResource("3_anim")

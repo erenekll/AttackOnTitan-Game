@@ -1,0 +1,131 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/titan.gd" id="1_titan"]
+[ext_resource type="Script" path="res://scripts/nape_hitbox.gd" id="2_nape"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_TitanBody"]
+radius = 2.0
+height = 14.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_TitanSkin"]
+albedo_color = Color(0.84, 0.67, 0.56, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_TitanHair"]
+albedo_color = Color(0.24, 0.16, 0.11, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_NapeMarker"]
+albedo_color = Color(0.95, 0.22, 0.22, 0.78)
+transparency = 1
+shading_mode = 0
+
+[sub_resource type="StandardMaterial3D" id="Mat_TitanSteam"]
+albedo_color = Color(0.96, 0.97, 0.99, 0.78)
+transparency = 1
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="Mesh_TitanTorso"]
+material = SubResource("Mat_TitanSkin")
+size = Vector3(4.1, 5.8, 2.3)
+
+[sub_resource type="SphereMesh" id="Mesh_TitanHead"]
+material = SubResource("Mat_TitanSkin")
+radius = 1.45
+height = 3.0
+
+[sub_resource type="BoxMesh" id="Mesh_TitanHair"]
+material = SubResource("Mat_TitanHair")
+size = Vector3(2.9, 1.4, 2.4)
+
+[sub_resource type="CapsuleMesh" id="Mesh_TitanArm"]
+material = SubResource("Mat_TitanSkin")
+radius = 0.72
+height = 5.6
+
+[sub_resource type="CapsuleMesh" id="Mesh_TitanLeg"]
+material = SubResource("Mat_TitanSkin")
+radius = 0.92
+height = 6.2
+
+[sub_resource type="BoxShape3D" id="Shape_Nape"]
+size = Vector3(2.8, 2.6, 2.1)
+
+[sub_resource type="BoxMesh" id="Mesh_NapeVisual"]
+material = SubResource("Mat_NapeMarker")
+size = Vector3(1.6, 1.5, 0.35)
+
+[sub_resource type="SphereMesh" id="Mesh_SteamPuff"]
+material = SubResource("Mat_TitanSteam")
+radius = 1.2
+height = 2.4
+
+[node name="Titan" type="CharacterBody3D"]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_titan")
+
+[node name="BodyCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.25, 0)
+shape = SubResource("Shape_TitanBody")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="TorsoMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.8, 0)
+mesh = SubResource("Mesh_TitanTorso")
+
+[node name="HeadMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.0, -0.15)
+mesh = SubResource("Mesh_TitanHead")
+
+[node name="HairMesh" type="MeshInstance3D" parent="Visuals/HeadMesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.35)
+mesh = SubResource("Mesh_TitanHair")
+
+[node name="LeftArmMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.85, 8.2, 0)
+mesh = SubResource("Mesh_TitanArm")
+
+[node name="RightArmMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.85, 8.2, 0)
+mesh = SubResource("Mesh_TitanArm")
+
+[node name="LeftLegMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 3.1, 0)
+mesh = SubResource("Mesh_TitanLeg")
+
+[node name="RightLegMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.15, 3.1, 0)
+mesh = SubResource("Mesh_TitanLeg")
+
+[node name="NapeMarkerMesh" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.1, 1.35)
+mesh = SubResource("Mesh_NapeVisual")
+
+[node name="NapeHitbox" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.1, 1.55)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("2_nape")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NapeHitbox"]
+shape = SubResource("Shape_Nape")
+
+[node name="DefeatParticles" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 0)
+emitting = false
+one_shot = true
+amount = 36
+lifetime = 1.6
+explosiveness = 0.85
+mesh = SubResource("Mesh_SteamPuff")
+emission_shape = 1
+emission_sphere_radius = 2.8
+direction = Vector3(0, 1, 0)
+spread = 60.0
+gravity = Vector3(0, 3.5, 0)
+initial_velocity_min = 3.0
+initial_velocity_max = 9.0
+scale_amount_min = 0.7
+scale_amount_max = 2.4

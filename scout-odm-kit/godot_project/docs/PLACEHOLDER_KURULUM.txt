@@ -1,0 +1,58 @@
+============================================================
+  PLACEHOLDER KARAKTER VE ODM EKİPMAN KURULUM TALİMATI
+============================================================
+
+Bu projede hazır olarak scenes/placeholder_character.tscn sahnesi
+bulunmaktadır. Harici .glb modeliniz hazır olana kadar Godot
+içinde kendi basit MeshInstance3D parçalarınızı düzenlemek veya
+sıfırdan kurmak isterseniz aşağıdaki hiyerarşiyi kullanın:
+
+ÖNERİLEN HİYERARŞİ (ModelPivot -> PlaceholderRig)
+------------------------------------------------------------
+PlaceholderRig (Node3D)
+├── Torso (MeshInstance3D - BoxMesh: 0.48 x 0.62 x 0.28)
+│   ├── JacketBand (BoxMesh: koyu deri kemer kayışları)
+│   ├── Head (MeshInstance3D - SphereMesh: radius 0.21, height 0.42)
+│   │   └── Hair (MeshInstance3D - BoxMesh: 0.40 x 0.20 x 0.36)
+│   ├── Collar (MeshInstance3D - CylinderMesh: keşif birliği yakası)
+│   ├── GreenCloak (Node3D - omuz pivotu, geriye doğru pelerin)
+│   │   └── CloakMesh (BoxMesh: 0.68 x 0.85 x 0.06, yeşil kumaş)
+│   ├── LeftArm (Node3D - sol omuz pivotu)
+│   │   ├── ArmMesh (CapsuleMesh: 0.09 x 0.58)
+│   │   └── LeftBlade (MeshInstance3D - BoxMesh: 0.03 x 0.08 x 0.85)
+│   ├── RightArm (Node3D - sağ omuz pivotu)
+│   │   ├── ArmMesh (CapsuleMesh: 0.09 x 0.58)
+│   │   └── RightBlade (MeshInstance3D - BoxMesh: 0.03 x 0.08 x 0.85)
+│   ├── ScabbardLeft (BoxMesh: 0.14 x 0.26 x 0.72 - sol kalça kutusu)
+│   ├── ScabbardRight (BoxMesh: 0.14 x 0.26 x 0.72 - sağ kalça kutusu)
+│   ├── ODMGasLeft (CylinderMesh: radius 0.07, height 0.60, 90° X eğimli)
+│   └── ODMGasRight (CylinderMesh: radius 0.07, height 0.60, 90° X eğimli)
+├── LeftLeg (Node3D - sol kalça pivotu)
+│   └── LegMesh (CapsuleMesh: 0.11 x 0.76)
+└── RightLeg (Node3D - sağ kalça pivotu)
+    └── LegMesh (CapsuleMesh: 0.11 x 0.76)
+
+EKSEN KURALLARI
+------------------------------------------------------------
+- Godot'da karakterin ön yüzü -Z eksenine bakmalıdır.
+- Pivot noktalarını (LeftArm, RightArm, LeftLeg, RightLeg, GreenCloak)
+  eklem yerlerine koyarsanız scripts/animation_controller.gd içindeki
+  prosedürel AnimationPlayer klipleri doğrudan doğru açıdan döner.
+- Halat bağlantı noktaları scripts/rope_renderer.gd içindeki
+  left_anchor_offset (-0.42, 0.95, 0.12) ve
+  right_anchor_offset (0.42, 0.95, 0.12) değişkenlerinden ayarlanır.
+
+KENDİ .GLB MODELİNİZE GEÇİŞ
+------------------------------------------------------------
+1. .glb dosyasını res://assets/characters/ altına koyun.
+2. Player.tscn -> ModelPivot içindeki PlaceholderRig'i kaldırın.
+3. .glb sahnesini ModelPivot altına ekleyin ve ölçeği ~1.75m boyunda ayarlayın.
+4. AnimationPlayer düğümünü .glb içindeki AnimationPlayer ile bağlayın
+   veya animasyonları aynı isimlerle kaydedin:
+   - IDLE
+   - RUN
+   - AIR_GLIDE
+   - GRAPPLE_PULL
+   - SPIN_SLASH
+5. AnimationTree -> Inspector -> Use External Animations = Açık yapın.
+   (Prosedürel eğim / banking açısı .glb modelinizde de otomatik çalışır.)

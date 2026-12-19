@@ -1,0 +1,55 @@
+============================================================
+  SHIGANSHINA WORLD STREAMER / HARITA KURULUM NOTU (GODOT 4.8)
+============================================================
+
+NODE AĞACI (scenes/main.tscn)
+------------------------------------------------------------
+Main (Node3D, script: res://scripts/game_session.gd)
+├── WorldEnvironment
+├── DirectionalLight3D
+├── WorldStreamer (Node3D, script: res://scripts/world_streamer.gd)
+│   └── HorizonGround (otomatik oluşur - temiz düz zemin, Layer 1: World)
+│   [Şimdilik hepsi kapalı:
+│    enable_chunk_streaming = false, enable_houses = false,
+│    enable_towers = false, enable_outer_walls = false,
+│    enable_outer_horizon_props = false]
+│   [İleride evleri/kuleleri/surları açmak için Inspector'dan işaretleyin.]
+├── Players (Node3D - çok oyunculu / tek oyunculu Player örnekleri)
+├── Titans (Node3D - 3 varyantta çoğaltılmış Titan dalgası)
+└── HUD (CanvasLayer)
+
+HARİCİ SUR / EV / KULE MODELİ BAĞLAMA
+------------------------------------------------------------
+Yöntem A (Otomatik - Web Arayüzü):
+- Web uygulamasındaki "Varlıklar" alanına .glb/.obj/.fbx sur, ev veya
+  kule dosyalarınızı sürükleyin.
+- Rol olarak "Sur Modeli", "Ev Modeli" veya "Kule / Prop Modeli" seçin.
+- İndirdiğiniz ZIP içinde scripts/custom_asset_config.gd otomatik dolar.
+
+Yöntem B (Godot Inspector):
+- scenes/main.tscn -> WorldStreamer düğümünü seçin.
+- wall_scene, house_scene ve prop_scenes alanlarına modellerinizi sürükleyin.
+
+ÖNERİLEN COLLISION VE LOD / PERFORMANS AYARLARI
+------------------------------------------------------------
+1. Katmanlar (Layer):
+   - Layer 1 (World): Zemin ve genel çarpışma.
+   - Layer 4 (Hookable): Kanca atılabilen yüzeyler (WorldStreamer tüm sur
+     ve yakın ev collider'larını Layer 9 = World + Hookable olarak kurar).
+2. Collision Mesafesi:
+   - max_collision_distance_chunks = 2 (uzak chunk'lar yalnızca görsel
+     MultiMeshInstance3D olarak çizilir; fizik motoru yorulmaz).
+3. LOD ve Poligon Bütçesi:
+   - Tekrarlayan ev modelleri için 1.500 - 4.000 üçgen arası idealdir.
+   - Dış sur segmentleri için 500 - 2.000 üçgen önerilir.
+   - Uzak binalar için Godot 4.8 Import ayarlarında "Generate LODs"
+     seçeneğini açık tutun ve yüksek kaliteli gölgeleri yalnızca yakın
+     bölgeye (DirectionalLight3D max_distance) sınırlayın.
+4. Frame Bütçesi:
+   - frame_budget_ms = 2.5 ve max_chunks_built_per_frame = 1 değerleri
+     yüksek hızda ODM salınımı yaparken takılmaları (stutter) engeller.
+5. Çakışma/Boşluk Snap Kuralları:
+   - block_size (32m) + street_width (16m) = 48m, chunk_size (96m) bu
+     değerin tam katıdır; sokak ve blok sınırları kusursuz örtüşür.
+   - Dış sur segment uzunluğu yay/kiriş hesabıyla otomatik ölçeklenerek
+     sıfır boşlukla kapanır.
